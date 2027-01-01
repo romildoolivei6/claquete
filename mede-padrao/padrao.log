@@ -1,0 +1,114 @@
+[V] version: stable-diffusion.cpp version unknown, commit 400a530 --- main.cpp:620
+load_backend: loaded CPU backend from /home/runner/work/claquete/claquete/motor-linux/libggml-cpu-zen4.so
+[V] System Info: 
+   SSE3 = 1 |    SSSE3 = 1 |    AVX = 1 |    AVX2 = 1 |    F16C = 1 |    FMA = 1 |    BMI2 = 1 |    AVX512 = 1 |    AVX512_VBMI = 1 |    AVX512_VNNI = 1 |    AVX512_BF16 = 1 |    REPACK = 1 |  --- main.cpp:621
+[V] parse 'dit.gguf' using gguf format, prefix = '' --- model_loader.cpp:234
+[V] GGUF v3, tensor_count=825, metadata_kv_count=0 --- gguf_reader_ext.h:224
+[I] Detected model family: Wan 2.2 TI2V (dit.gguf) --- generation.cpp:141
+[V] parse '/mnt/m/dit.gguf' using gguf format, prefix = '' --- model_loader.cpp:234
+[V] GGUF v3, tensor_count=825, metadata_kv_count=0 --- gguf_reader_ext.h:224
+[V] Initializing backend: CPU --- ggml_extend_backend.cpp:562
+[V] wan: model_type = t2v, num_layers = 30, vace_layers = 0, dim = 2048, ffn_dim = 8192, num_heads = 16 --- wan.hpp:92
+[I] Wan2.2-TI2V-5B --- wan.hpp:963
+[I] flash attention auto: CPU -> on (CPU) --- flash_attn.cpp:74
+[I] conv2d direct auto: CPU -> off (no implicit GEMM path) --- conv_direct.cpp:95
+[I] conv3d direct auto: CPU -> off (no implicit GEMM path) --- conv_direct.cpp:95
+[I] Diffusion model weights: 4017.12 MiB --- model_runtime.cpp:513
+[V] parse '/mnt/m/t5.gguf' using gguf format, prefix = '' --- model_loader.cpp:234
+[V] GGUF v3, tensor_count=242, metadata_kv_count=30 --- gguf_reader_ext.h:224
+[I] Conditioner model weights: 3479.75 MiB --- model_runtime.cpp:513
+[V] parse '/mnt/m/tae.safetensors' using safetensors format, prefix = '' --- model_loader.cpp:240
+[I] VAE weights: 21.79 MiB --- model_runtime.cpp:513
+[V] auto-fit plan: 3 models, 3 phases, 13832.81 MiB RAM for weights --- run_plan.cpp:83
+[V]   load_dit: 4017.12 MiB params, compute CPU, params CPU --- run_plan.cpp:83
+[V]     not measured, 2048.00 MiB reserved --- run_plan.cpp:83
+[V]   load_text_encoder: 3479.75 MiB params, compute CPU, params CPU --- run_plan.cpp:83
+[V]     not measured, 2048.00 MiB reserved --- run_plan.cpp:83
+[V]   load_tae: 21.79 MiB params, compute CPU, params CPU --- run_plan.cpp:83
+[V]     not measured, 1024.00 MiB reserved --- run_plan.cpp:83
+[V]   phase encode_prompt: load_text_encoder --- run_plan.cpp:114
+[V]   phase sample: load_dit --- run_plan.cpp:114
+[V]   phase vae_decode: load_tae --- run_plan.cpp:114
+[V] parse 'Cinematic live-action film. A caramel-colored mongrel dog wearing a small red cape runs through a quiet Brazilian neighborhood street at dawn, ears bouncing, determined look, slow tracking shot from the side, soft golden light. Natural lighting, shallow depth of field, 35mm lens, realistic textures.\n' to [['Cinematic live-action film. A caramel-colored mongrel dog wearing a small red cape runs through a quiet Brazilian neighborhood street at dawn, ears bouncing, determined look, slow tracking shot from the side, soft golden light. Natural lighting, shallow depth of field, 35mm lens, realistic textures.\n', 1], ] --- conditioner.hpp:1384
+[V] split prompt "Cinematic live-action film. A caramel-colored mongrel dog wearing a small red cape runs through a quiet Brazilian neighborhood street at dawn, ears bouncing, determined look, slow tracking shot from the side, soft golden light. Natural lighting, shallow depth of field, 35mm lens, realistic textures.\n" to tokens ["▁Cinema", "tic", "▁live", "-", "action", "▁film", ".", "▁A", "▁caramel", "-", "colored", "▁mong", "rel", "▁dog", "▁wearing", "▁a", "▁small", "▁red", "▁cape", "▁runs", "▁through", "▁a", "▁quiet", "▁Brazilian", "▁neighborhood", "▁street", "▁at", "▁dawn", ",", "▁", "ears", "▁bou", "ncing", ",", "▁determined", "▁look", ",", "▁slow", "▁tracking", "▁shot", "▁from", "▁the", "▁side", ",", "▁soft", "▁golden", "▁light", ".", "▁Natural", "▁lighting", ",", "▁s", "hallow", "▁depth", "▁of", "▁field", ",", "▁", "3", "5", "mm", "▁lens", ",", "▁realistic", "▁texture", "s", ".", "\n", ] --- t5_unigram_tokenizer.cpp:346
+[V] t5 build cached graph cut plan done (taking 0 ms) --- ggml_graph_cut.cpp:716
+[I] loading 242/242 tensors from /mnt/m/t5.gguf --- model_loader.cpp:1329
+  |###################                               |  91/242 -   4.77GB/s[K  |#######################################           | 188/242 -   4.91GB/s[K  |##################################################| 242/242 -   4.10GB/s[K
+[I] loading tensors completed, taking 0.83s (read: 0.68s, memcpy: 0.00s, convert: 0.00s, copy_to_backend: 0.00s) --- model_loader.cpp:1602
+[V] weight residency prepared params backend buffers (3479.75 MB, 242 tensors, 1 blocks, RAM) on CPU --- residency.cpp:397
+[V] model prefetch: queued 4017.12 MiB in 8 batches for phase 2 (5166.40 MiB budget) --- prefetcher.cpp:219
+[V] t5 compute buffer size: 297.00 MB(RAM) on CPU (peak across 1 segment) --- execution_engine.cpp:1303
+[V] conditioning cache stored (1/4) --- conditioning_cache.h:133
+[V] free compute buffer: 297.00 MB(RAM) on CPU --- compute_workspace.cpp:420
+[I] encode_prompt completed in 8.67 s --- executor.cpp:22
+[I] running in FLOW mode --- denoising_parameterization.cpp:67
+[I] sampling started: method=lcm, steps=3 --- sampling.cpp:59
+[V] Wan2.2-TI2V-5B build cached graph cut plan done (taking 4 ms) --- ggml_graph_cut.cpp:716
+[V] model prefetch: phase 2 summary: queued 4017.12 MiB, completed 4017.12 MiB, incomplete 0.00 MiB --- prefetcher.cpp:244
+[V] model prefetch: queued 18.94 MiB in 1 batch for phase 3 (4930.91 MiB budget) --- prefetcher.cpp:219
+[V] Wan2.2-TI2V-5B compute buffer size: 507.88 MB(RAM) on CPU (peak across 1 segment) --- execution_engine.cpp:1303
+  |================>                                 | 1/3 -  97.29s/it - ETA 03:14[K[V] Wan2.2-TI2V-5B build cached graph cut plan done (taking 2 ms) --- ggml_graph_cut.cpp:716
+  |=================================>                | 2/3 -  96.00s/it - ETA 01:36[K  |==================================================| 3/3 -  94.99s/it[K
+[V] free compute buffer: 507.88 MB(RAM) on CPU --- compute_workspace.cpp:420
+[I] sample completed in 288.34 s --- executor.cpp:22
+[V] taehv build cached graph cut plan done (taking 0 ms) --- ggml_graph_cut.cpp:716
+[V] model prefetch: phase 3 summary: queued 18.94 MiB, completed 18.94 MiB, incomplete 0.00 MiB --- prefetcher.cpp:244
+[V] taehv compute buffer size: 9217.75 MB(RAM) on CPU (peak across 1 segment) --- execution_engine.cpp:1303
+[V] free compute buffer: 9217.75 MB(RAM) on CPU --- compute_workspace.cpp:420
+[I] vae_decode completed in 24.04 s --- executor.cpp:22
+[I] DGL execution completed in 321.97 s --- executor.cpp:22
+[I] save result image 0 to 'q/q_0000.png' (success) --- main.cpp:494
+[I] save result image 1 to 'q/q_0001.png' (success) --- main.cpp:494
+[I] save result image 2 to 'q/q_0002.png' (success) --- main.cpp:494
+[I] save result image 3 to 'q/q_0003.png' (success) --- main.cpp:494
+[I] save result image 4 to 'q/q_0004.png' (success) --- main.cpp:494
+[I] save result image 5 to 'q/q_0005.png' (success) --- main.cpp:494
+[I] save result image 6 to 'q/q_0006.png' (success) --- main.cpp:494
+[I] save result image 7 to 'q/q_0007.png' (success) --- main.cpp:494
+[I] save result image 8 to 'q/q_0008.png' (success) --- main.cpp:494
+[I] save result image 9 to 'q/q_0009.png' (success) --- main.cpp:494
+[I] save result image 10 to 'q/q_0010.png' (success) --- main.cpp:494
+[I] save result image 11 to 'q/q_0011.png' (success) --- main.cpp:494
+[I] save result image 12 to 'q/q_0012.png' (success) --- main.cpp:494
+[I] save result image 13 to 'q/q_0013.png' (success) --- main.cpp:494
+[I] save result image 14 to 'q/q_0014.png' (success) --- main.cpp:494
+[I] save result image 15 to 'q/q_0015.png' (success) --- main.cpp:494
+[I] save result image 16 to 'q/q_0016.png' (success) --- main.cpp:494
+[I] save result image 17 to 'q/q_0017.png' (success) --- main.cpp:494
+[I] save result image 18 to 'q/q_0018.png' (success) --- main.cpp:494
+[I] save result image 19 to 'q/q_0019.png' (success) --- main.cpp:494
+[I] save result image 20 to 'q/q_0020.png' (success) --- main.cpp:494
+[I] save result image 21 to 'q/q_0021.png' (success) --- main.cpp:494
+[I] save result image 22 to 'q/q_0022.png' (success) --- main.cpp:494
+[I] save result image 23 to 'q/q_0023.png' (success) --- main.cpp:494
+[I] save result image 24 to 'q/q_0024.png' (success) --- main.cpp:494
+[I] save result image 25 to 'q/q_0025.png' (success) --- main.cpp:494
+[I] save result image 26 to 'q/q_0026.png' (success) --- main.cpp:494
+[I] save result image 27 to 'q/q_0027.png' (success) --- main.cpp:494
+[I] save result image 28 to 'q/q_0028.png' (success) --- main.cpp:494
+[I] save result image 29 to 'q/q_0029.png' (success) --- main.cpp:494
+[I] save result image 30 to 'q/q_0030.png' (success) --- main.cpp:494
+[I] save result image 31 to 'q/q_0031.png' (success) --- main.cpp:494
+[I] save result image 32 to 'q/q_0032.png' (success) --- main.cpp:494
+[I] save result image 33 to 'q/q_0033.png' (success) --- main.cpp:494
+[I] save result image 34 to 'q/q_0034.png' (success) --- main.cpp:494
+[I] save result image 35 to 'q/q_0035.png' (success) --- main.cpp:494
+[I] save result image 36 to 'q/q_0036.png' (success) --- main.cpp:494
+[I] save result image 37 to 'q/q_0037.png' (success) --- main.cpp:494
+[I] save result image 38 to 'q/q_0038.png' (success) --- main.cpp:494
+[I] save result image 39 to 'q/q_0039.png' (success) --- main.cpp:494
+[I] save result image 40 to 'q/q_0040.png' (success) --- main.cpp:494
+[I] save result image 41 to 'q/q_0041.png' (success) --- main.cpp:494
+[I] save result image 42 to 'q/q_0042.png' (success) --- main.cpp:494
+[I] save result image 43 to 'q/q_0043.png' (success) --- main.cpp:494
+[I] save result image 44 to 'q/q_0044.png' (success) --- main.cpp:494
+[I] save result image 45 to 'q/q_0045.png' (success) --- main.cpp:494
+[I] save result image 46 to 'q/q_0046.png' (success) --- main.cpp:494
+[I] save result image 47 to 'q/q_0047.png' (success) --- main.cpp:494
+[I] save result image 48 to 'q/q_0048.png' (success) --- main.cpp:494
+[I] save result image 49 to 'q/q_0049.png' (success) --- main.cpp:494
+[I] save result image 50 to 'q/q_0050.png' (success) --- main.cpp:494
+[I] save result image 51 to 'q/q_0051.png' (success) --- main.cpp:494
+[I] save result image 52 to 'q/q_0052.png' (success) --- main.cpp:494
+[I] 53/53 images saved --- main.cpp:527
+pico 9923272 KB
