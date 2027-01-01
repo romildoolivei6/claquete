@@ -178,7 +178,8 @@ void main() {
       final id = await s.db.createProject('x');
       expect(await s.generate(id, plan), isNull);
       final t = (await s.db.tasks()).single;
-      expect((t.status, t.error), ('failed', contains('placa de vídeo')));
+      expect(t.status, 'failed');
+      expect(t.error, contains('placa de vídeo'));
       expect(s.paths.folder(t.id).existsSync(), isFalse);
     });
     test('cancelar encerra o motor', () async {

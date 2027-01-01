@@ -48,7 +48,7 @@ void main() {
       await fill?.call(b);
       return b;
     }))!;
-    await t.pumpWidget(RepaintBoundary(key: const Key('foto'), child: claquete(b)));
+    await t.pumpWidget(RepaintBoundary(key: const Key('tela_toda'), child: claquete(b)));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 250)));
     await t.pump(const Duration(milliseconds: 400));
     addTearDown(() async {
@@ -67,7 +67,7 @@ void main() {
   Future<void> shot(WidgetTester t, String name) async {
     await settle(t);
     await t.runAsync(() async {
-      final image = await (t.renderObject(find.byKey(const Key('foto'))) as RenderRepaintBoundary).toImage(), png = await image.toByteData(format: ui.ImageByteFormat.png);
+      final image = await (t.renderObject(find.byKey(const Key('tela_toda'))) as RenderRepaintBoundary).toImage(), png = await image.toByteData(format: ui.ImageByteFormat.png);
       File('build/telas/$name.png')
         ..createSync(recursive: true)
         ..writeAsBytesSync(png!.buffer.asUint8List());
