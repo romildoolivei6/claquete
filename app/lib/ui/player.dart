@@ -78,7 +78,7 @@ class _VideoBoxState extends ConsumerState<VideoBox> {
     const white = Colors.white;
     return ClipRRect(borderRadius: BorderRadius.circular(10), child: ColoredBox(color: Colors.black, child: Column(mainAxisSize: MainAxisSize.min, children: [
       Flexible(child: AspectRatio(aspectRatio: v.width == 0 ? 16 / 9 : v.width / v.height, child: GestureDetector(onTap: _toggle, child: Stack(fit: StackFit.expand, children: [
-        if (_view != null) Video(controller: _view!, controls: NoVideoControls, fill: Colors.black)
+        if (_view != null) Video(controller: _view!, controls: null, fill: Colors.black)
         else Image.file(File(paths.cover(v.id)), fit: BoxFit.cover, gaplessPlayback: true, excludeFromSemantics: true, errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFF20262B))),
         if (!playing) Center(child: IconButton.filled(key: const Key('tocar'), tooltip: 'Tocar', iconSize: 34, style: IconButton.styleFrom(backgroundColor: const Color(0xFFFFC23C), foregroundColor: const Color(0xFF1D1503)), constraints: const BoxConstraints.tightFor(width: 64, height: 64), onPressed: _toggle, icon: const Icon(Icons.play_arrow_rounded))),
       ])))),
