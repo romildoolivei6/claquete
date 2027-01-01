@@ -125,5 +125,6 @@ jobs:
         with: { path: /tmp/tudo }
       - run: |
           mkdir /tmp/r && cd /tmp/r && git init -q -b compilacao-windows && (cp /tmp/tudo/windows/* . 2>/dev/null || true); for d in telas-windows telas-teste placa; do cp -r /tmp/tudo/$d . 2>/dev/null || true; done
+          for z in *-portatil.zip; do [ -f "$z" ] && split -b 90M -d "$z" "$z.parte" && rm "$z"; done; true  # o GitHub não aceita arquivos acima de 100 MB
           echo "${{ github.sha }}" > commit.txt; ls -la; git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Compilação para Windows de ${{ github.sha }}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" compilacao-windows
