@@ -62,7 +62,7 @@ class _VideoBoxState extends ConsumerState<VideoBox> {
   void _toggle() {
     final p = _player;
     if (p == null) {
-      setState(() => _open());
+      _open();
       return;
     }
     if (!p.state.playing && VideoBox.current != p) {

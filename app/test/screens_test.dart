@@ -85,7 +85,7 @@ void main() {
     await addVideo(b, title: 'Semente', w: 480, h: 832);
     final plans = [
       Plan(id: 'a', theme: 'A vida das abelhas', day: today, createdAt: 1),
-      Plan(id: 'b', theme: 'Curiosidades do fundo do mar que quase ninguém conhece', day: today, minute: 1080, repeat: Repeat.weekly, createdAt: 2),
+      Plan(id: 'b', theme: 'Curiosidades do fundo do mar que quase ninguém conhece', day: today, minute: 1439, repeat: Repeat.weekly, createdAt: 2),
       Plan(id: 'c', theme: 'Como nasce um arco-íris', day: DateTime(today.year, today.month, today.day + 3), createdAt: 3),
     ];
     await b.db.savePlans(plans);
