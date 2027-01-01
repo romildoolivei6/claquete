@@ -114,7 +114,7 @@ class Device {
   factory Device.fromWindows(Map<String, dynamic> m, String libDir) => Device(
       name: m['name'] as String, cpu: (m['cpu'] as String).replaceAll(RegExp(r'\((R|TM)\)|\s+(CPU )?@.*$'), '').replaceAll(RegExp(r'\s+'), ' ').trim(), system: m['system'] as String, features: m['features'] as String,
       ramMb: m['ramMb'] as int, ramFreeMb: m['ramFreeMb'] as int, freeMb: m['freeMb'] as int, threads: (m['fast'] as int).clamp(2, 64), cores: m['cores'] as int, logical: m['logical'] as int, libDir: libDir,
-      cards: [for (final c in m['cards'] as List) Adapter((c as Map)['name'] as String, c['vramMb'] as int, c['driver'] as String)]);
+      cards: [for (final c in m['cards'] as List) if (!((c as Map)['name'] as String).startsWith('Microsoft Basic')) Adapter(c['name'] as String, c['vramMb'] as int, c['driver'] as String)]);
 
   Device using({Gpu? gpu, int? threads}) => Device(name: name, cpu: cpu, ramMb: ramMb, ramFreeMb: ramFreeMb, freeMb: freeMb, threads: threads ?? this.threads, libDir: libDir, gpu: gpu, cores: cores, logical: logical, system: system, features: features, cards: cards);
 
@@ -160,8 +160,11 @@ enum Grade {
 
 const fps = 24;
 
-/// Quadros de uma cena: o modelo trabalha com 4n + 1.
-int framesOf(int seconds) => seconds * fps + 1;
+/// O contraste só se acomoda depois dos primeiros quadros: eles são criados e descartados.
+const warmUp = 5;
+
+/// Quadros que o motor cria para uma cena. O modelo trabalha com 4n + 1.
+int framesOf(int seconds) => seconds * fps + warmUp;
 
 /// Segundos de uma etapa no computador de referência: 4 núcleos virtuais de servidor, sem placa de vídeo.
 /// Medido com 512 x 288 e 49 quadros; para outros tamanhos, vale a conta de operações do modelo.

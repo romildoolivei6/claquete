@@ -175,11 +175,11 @@ class Montage {
 
   Future<List<String>> _ff(Device d, List<String> args, Directory work) => runner.run(_exe(d, 'video', 'ffmpeg'), ['-hide_banner', '-nostdin', '-y', ...args], work);
 
-  /// Junta os quadros em uma cena sem som. [skipFirst]: o primeiro quadro repete o fim da cena anterior.
-  Future<void> scene(Device d, Directory frames, File to, Directory work, {bool skipFirst = false}) async {
+  /// Junta os quadros em uma cena sem som, sem os do começo, que servem para a imagem se acomodar.
+  Future<void> scene(Device d, Directory frames, File to, Directory work) async {
     for (final c in _codec != null ? [_codec!] : _h264.keys) {
       try {
-        await _ff(d, ['-framerate', '$fps', '-start_number', skipFirst ? '1' : '0', '-i', '${frames.path}${Platform.pathSeparator}q_%04d.png', ..._h264[c]!, '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
+        await _ff(d, ['-framerate', '$fps', '-start_number', '$warmUp', '-i', '${frames.path}${Platform.pathSeparator}q_%04d.png', ..._h264[c]!, '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
             '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-g', '24', '-bf', '0', '-video_track_timescale', '12288', to.path], work);
         _codec = c;
         return;

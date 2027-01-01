@@ -516,7 +516,7 @@ class Studio extends Notifier<Work> {
         seen = stamp;
       });
       await _save.set(_speedKey(model, grade), (clock.elapsedMilliseconds / 1000 / referenceSeconds(model, grade, d.shape, d.seconds, quick: quick)).toStringAsFixed(4));
-      await montage.scene(where, folder, File(paths.scene(id, i)), work, skipFirst: first != null);
+      await montage.scene(where, folder, File(paths.scene(id, i)), work);
       await frames.last.copy(paths.last(id, i));
       await montage.still(where, File(paths.scene(id, i)), File(paths.still(id, i)), work, at: d.seconds / 2);
     }

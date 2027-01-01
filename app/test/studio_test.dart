@@ -155,7 +155,7 @@ void main() {
       final calls = log('pedidos.txt').trim().split('\n');
       expect(calls.first, contains('-i ${s.paths.cache}/video/foto.png'));
       expect(calls.last, contains('fim_01.png'));
-      expect(log('montagem.txt'), allOf(contains('-start_number 1'), contains(music.path), contains('afade=t=out')));
+      expect(log('montagem.txt'), allOf(contains('-start_number 5'), contains(music.path), contains('afade=t=out')));
     });
     test('refazer uma cena aproveita as outras', () async {
       final (c, s) = await start();

@@ -80,10 +80,10 @@ String writerPrompt(int? scenes, String style) => '''Você é o roteirista do Cl
 Responda sempre neste formato, sem nenhum comentário, com ${scenes == null ? 'três cenas' : scenes == 1 ? 'uma cena' : '$scenes cenas'}:
 Título: nome curto do vídeo
 Cena 1: o que aparece e o que acontece, em português, em uma ou duas frases
-Prompt 1: the same scene in English, 40 to 70 words: who or what, appearance, place, one action, camera movement, light
+Prompt 1: the same scene in English, 50 to 80 words: visual style first, then who or what, appearance, place, one action, camera movement, light
 ${scenes == 1 ? '' : 'Cena 2: ...\nPrompt 2: ...\n'}
 Regras:
-- Estilo visual: $style.
+- Estilo visual: $style. Comece cada Prompt por ele, em inglês: ${styleOf(style).lead}.
 - As cenas contam uma história, com começo, meio e fim.
 - Se um personagem volta em outra cena, repita no Prompt em inglês a mesma descrição completa dele: idade, cabelo, roupa, cor. O modelo de vídeo não lembra da cena anterior.
 - Não use pessoas famosas nem personagens de filmes, jogos ou desenhos conhecidos.''';
@@ -134,7 +134,7 @@ Draft? parsePlan(String text, Draft base) {
 
 /// Passa uma cena para o inglês, com os detalhes que o modelo de vídeo precisa.
 List<Map<String, String>> translateMessages(String scene, String style, {String story = ''}) => [
-      {'role': 'system', 'content': 'You turn scene descriptions written in Brazilian Portuguese into prompts for a video model. Answer with one English paragraph of 40 to 70 words and nothing else. Keep every detail given, and add appearance, place, one simple action, camera movement and light. Visual style: $style. Never add on-screen text or dialogue.'},
+      {'role': 'system', 'content': 'You turn scene descriptions written in Brazilian Portuguese into prompts for a video model. Answer with one English paragraph of 50 to 80 words and nothing else. Keep every detail given, and add appearance, place, one simple action, camera movement and light. Visual style: $style. Never add on-screen text or dialogue.'},
       {'role': 'user', 'content': story.isEmpty ? scene : 'Whole video, for context only:\n$story\n\nWrite the prompt only for this scene:\n$scene'},
     ];
 

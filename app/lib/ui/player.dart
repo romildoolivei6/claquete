@@ -53,6 +53,10 @@ class _VideoBoxState extends ConsumerState<VideoBox> {
     await p.setPlaylistMode(PlaylistMode.single);
     await p.open(Media(Uri.file(ref.read(bootProvider).paths.video(widget.v.id)).toString()));
     _refresh();
+    // Os controles aparecem embaixo da imagem: rola a conversa para eles caberem.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && Scrollable.maybeOf(context) != null) Scrollable.ensureVisible(context, alignment: 0.5, duration: const Duration(milliseconds: 250));
+    });
   }
 
   void _refresh() {

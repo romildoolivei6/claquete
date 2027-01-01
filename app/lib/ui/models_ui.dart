@@ -48,7 +48,7 @@ class ComputerFacts extends ConsumerWidget {
     String usable(Adapter c) => gpus == null ? 'Conferindo se ela serve para criar vídeos...' : gpus.any((g) => g.name.startsWith(c.name) || c.name.startsWith(g.name)) ? (c.integrated ? 'Embutida no processador, usa a memória dele' : 'Pronta para criar vídeos') : c.integrated ? 'Embutida no processador' : 'O driver não respondeu. Atualize o driver desta placa';
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       for (final c in d.cards) row(Icons.bolt, c.name, '${c.vramMb < 600 ? 'Memória dividida com o computador' : '${gb(c.vramMb)} de memória de vídeo'}${full && c.driver.isNotEmpty ? ', driver ${c.driver}' : ''}. ${usable(c)}.'),
-      if (d.cards.isEmpty) row(Icons.bolt, 'Sem placa de vídeo', 'O cálculo fica no processador.'),
+      if (d.cards.isEmpty) row(Icons.bolt, 'Nenhuma placa de vídeo com driver', 'O cálculo fica no processador. Se há uma placa, instale o driver do fabricante.'),
       row(Icons.developer_board, d.cpu.isEmpty ? 'Processador' : d.cpu, '${plural(d.cores, 'núcleo', 'núcleos')}, ${d.logical} linhas de execução${full && d.features.isNotEmpty ? ', ${d.features}' : ''}.'),
       row(Icons.memory, '${d.ramGb} GB de memória', full ? '${gb(d.ramFreeMb)} livres ao abrir o aplicativo.' : ''),
       row(Icons.storage, '${gb(d.freeMb)} livres no disco', full ? '${d.system}.' : ''),
