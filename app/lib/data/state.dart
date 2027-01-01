@@ -209,7 +209,7 @@ class Studio extends Notifier<Work> {
 
   // --- tempo e qualidade ---
   String _speedKey(AiModel m, Grade g) => 'speed_${gpu?.id ?? 'CPU'}_${m.id}_${g.name}';
-  double _speed(AiModel m, Grade g) => double.tryParse(_setting(_speedKey(m, g)) ?? '') ?? tested[gpu?.id ?? 'CPU'] ?? (gpu == null ? 1 : gpu!.integrated ? 0.6 : 0.08);
+  double _speed(AiModel m, Grade g) => double.tryParse(_setting(_speedKey(m, g)) ?? '') ?? tested[gpu?.id ?? 'CPU'] ?? (gpu == null ? (4 / device.threads).clamp(0.15, 1.6) : gpu!.integrated ? 0.3 : 0.03);
   double _sceneSeconds(AiModel m, Grade g, Draft d) => referenceSeconds(m, g, d.shape, d.seconds) * _speed(m, g);
 
   /// A melhor qualidade que este computador faz em um tempo razoável por cena.
@@ -380,7 +380,7 @@ class Studio extends Notifier<Work> {
   }
 
   /// As escolhas do último vídeo valem para o próximo.
-  Draft _defaults(Draft d) => d.withFields({'shape': _setting('last_shape'), 'style': _setting('last_style') ?? '', 'seconds': int.tryParse(_setting('last_seconds') ?? '') ?? 5});
+  Draft _defaults(Draft d) => d.withFields({'shape': _setting('last_shape'), 'style': _setting('last_style') ?? '', 'seconds': int.tryParse(_setting('last_seconds') ?? '') ?? (gpu == null ? 3 : 5)});
 
   Future<Draft> _compose(String id, String message, Draft base, AiModel model, {int? scenes, bool revise = false}) async {
     _set(state.copy(composing: () => id, partial: ''));
@@ -573,18 +573,20 @@ class Studio extends Notifier<Work> {
     final speeds = <String, double>{}, bad = <String>[];
     _stopped = false;
     engine.runner.reset();
+    // Devolve quantas vezes cada etapa demora em relação ao computador de referência, e a imagem para comparar.
     Future<(double, List<int>)> run(Gpu? g, String label, {bool fast = false, bool real = false}) async {
       _set(state.copy(testing: () => label, progress: const Progress(0, 'Preparando'), startedAt: nowMs()));
-      final work = paths.fresh('teste'), clock = Stopwatch()..start(), d = _boot.device.using(gpu: g, threads: device.threads);
+      final work = paths.fresh('teste'), clock = Stopwatch()..start(), d = _boot.device.using(gpu: g, threads: device.threads), count = real ? framesOf(2) : 9;
       final (w, h) = real ? Grade.draft.size(Shape.wide) : (256, 256);
-      final list = await engine.frames(device: d, models: downloader.dir, work: work, out: Directory(_join(work.path, 'quadros')), model: model, prompt: 'A red apple on a wooden table, soft daylight, static camera.', width: w, height: h, count: real ? framesOf(2) : 9, seed: 7, quick: true, fast: fast, onProgress: (p) => _set(state.copy(progress: p)));
-      final time = clock.elapsedMilliseconds / 1000;
-      return (time, real ? const <int>[] : await montage.gray(d, list[list.length ~/ 2], work));
+      final list = await engine.frames(device: d, models: downloader.dir, work: work, out: Directory(_join(work.path, 'quadros')), model: model, prompt: 'A red apple on a wooden table, soft daylight, static camera.', width: w, height: h, count: count, seed: 7, quick: true, fast: fast, onProgress: (p) => _set(state.copy(progress: p)));
+      final pace = engine.pace ?? clock.elapsedMilliseconds / 1000 / model.steps;
+      return (pace / referenceStep(model, w, h, count), real ? const <int>[] : await montage.gray(d, list[list.length ~/ 2], work));
     }
 
     try {
       await text.stop();
       final cpu = await run(null, 'Processador');
+      speeds['CPU'] = cpu.$1;
       for (final g in gpus ?? const <Gpu>[]) {
         if (_stopped) break;
         try {
@@ -594,28 +596,24 @@ class Studio extends Notifier<Work> {
             continue;
           }
           await _save.set('fast_${g.id}', '0');
-          var best = (await run(g, g.name, real: true)).$1;
-          speeds[g.id] = best;
+          // A imagem está certa: mede com um tamanho de verdade, em que a placa mostra a velocidade dela.
+          var best = speeds[g.id] = (await run(g, g.name, real: true)).$1;
           // Com a aceleração extra: só fica ligada se a imagem continuar certa e for mais rápida.
           final quick = await run(g, '${g.name}, modo rápido', fast: true);
           if (similarity(cpu.$2, quick.$2) >= 0.6) {
             final time = (await run(g, '${g.name}, modo rápido', fast: true, real: true)).$1;
             if (time < best) {
-              best = time;
+              best = speeds[g.id] = time;
               await _save.set('fast_${g.id}', '1');
             }
           }
-          speeds[g.id] = best;
         } on AiError {
           if (!speeds.containsKey(g.id)) bad.add(g.id); // não funciona aqui; as outras opções continuam valendo
         }
       }
       if (_stopped) return;
-      // O processador só faz o teste maior quando alguma placa funcionou e é preciso comparar.
-      if (speeds.isNotEmpty) speeds['CPU'] = (await run(null, 'Processador', real: true)).$1;
-      final reference = referenceSeconds(model, Grade.draft, Shape.wide, 2);
       await _save.set('broken', bad.join(','));
-      await _save.set('tested', jsonEncode(speeds.map((k, v) => MapEntry(k, v / reference))));
+      await _save.set('tested', jsonEncode(speeds));
       await _save.set('checked', '1');
     } on Cancelled {
       return;

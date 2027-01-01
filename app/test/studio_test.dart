@@ -53,7 +53,7 @@ void main() {
     test('a qualidade automática acompanha a velocidade', () async {
       final (c, s) = await start(gpus: rtx);
       await s.refreshGpus();
-      await c.read(settingsProvider.notifier).set('tested', jsonEncode({'CPU': 1, 'Vulkan0': 0.02}));
+      await c.read(settingsProvider.notifier).set('tested', jsonEncode({'CPU': 1, 'Vulkan0': 0.005}));
       expect(s.gpu!.id, 'Vulkan0');
       expect(s.autoGrade(plan), Grade.high);
       await c.read(settingsProvider.notifier).set('tested', jsonEncode({'CPU': 4, 'Vulkan0': 9}));
@@ -81,6 +81,7 @@ void main() {
       expect(s.gpu!.id, 'Vulkan0');
       await s.testCards();
       expect(s.broken, ['Vulkan0']);
+      expect(s.tested.keys, {'CPU'});
       expect(s.gpu, isNull);
     });
     test('errada só no modo rápido mantém o modo seguro', () async {
@@ -198,7 +199,8 @@ void main() {
       expect(r.read('  |====>  | 120/825 - 1.20GB/s'), isNull);
       expect(r.read('  |====>  | 1/3 - 12.10s/it')!.fraction, closeTo(0.303, 0.01));
       expect(r.read('  |====>  | 3/3 - 12.10s/it')!.fraction, closeTo(0.75, 0.01));
-      expect(r.read('[INFO ] sampling completed, taking 36.30s')!.label, 'Montando os quadros');
+      expect(r.pace, 12.1);
+      expect(r.read('[I] sample completed in 36.30 s')!.label, 'Montando os quadros');
       expect(r.read('  |====>  | 2/4 - 3.10s/it')!.fraction, closeTo(0.87, 0.01));
     });
   });

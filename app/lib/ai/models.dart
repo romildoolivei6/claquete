@@ -31,7 +31,6 @@ class AiModel {
   final int gpuMb;
 
   bool get studio => steps > 10;
-  int get passes => studio ? steps * 2 : steps;
   int get size => files.fold(0, (n, f) => n + f.size);
   ModelFile get main => files.first;
 }
@@ -164,10 +163,16 @@ const fps = 24;
 /// Quadros de uma cena: o modelo trabalha com 4n + 1.
 int framesOf(int seconds) => seconds * fps + 1;
 
-/// Segundos de uma cena no computador de referência: 4 núcleos de servidor, sem placa de vídeo, modelo Rápido.
+/// Segundos de uma etapa no computador de referência: 4 núcleos virtuais de servidor (AMD EPYC 7763), sem placa de vídeo.
+/// Medido com 512 x 288 e 49 quadros; para outros tamanhos, vale a conta de operações do modelo.
+double referenceStep(AiModel m, int w, int h, int frames) {
+  final tokens = (w ~/ 32) * (h ~/ 32) * ((frames - 1) ~/ 4 + 1);
+  return (tokens * 10 + tokens * tokens * 3.7e-4) / 83 * (m.studio ? 2 : 1);
+}
+
+/// Segundos de uma cena no computador de referência: texto, etapas e montagem dos quadros.
 double referenceSeconds(AiModel m, Grade g, Shape s, int seconds) {
   final (w, h) = g.size(s);
-  final frames = framesOf(seconds), tokens = (w ~/ 32) * (h ~/ 32) * ((frames - 1) ~/ 4 + 1);
-  final pass = (tokens * 10 + tokens * tokens * 3.7e-4) / 190;
-  return 35 + pass * m.passes + w * h * frames / 1e6 * (g == Grade.draft ? 3.2 : 16);
+  final frames = framesOf(seconds);
+  return 35 + referenceStep(m, w, h, frames) * m.steps + w * h * frames / 1e6 * (g == Grade.draft ? 2.4 : 16);
 }

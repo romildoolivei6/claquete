@@ -82,10 +82,10 @@ Directory fakeEngines({String video = '', String? answer, String gpus = '', Stri
   script('video/sd-cli', '''#!/bin/bash
 echo "\$@" >> "${d.path}/pedidos.txt"; cat cena.txt >> "${d.path}/prompts.txt"; echo >> "${d.path}/prompts.txt"; env | grep COOPMAT >> "${d.path}/ambiente.txt"
 while [ \$# -gt 0 ]; do case "\$1" in -o) out="\$2";; --steps) n="\$2";; --video-frames) q="\$2";; --backend) b="\$2";; --preview-path) p="\$2";; esac; shift; done
-echo "[INFO ] sampling using LCM method" >&2
+echo "[INFO ] encode_prompt completed in 2.00 s" >&2
 for i in \$(seq \$n); do printf '\\r  |=====>   | %s/%s - 2.10s/it' \$i \$n; [ -n "\$p" ] && echo "\$i" > "\$p"; sleep 0.02; done; echo
 $video
-echo "[INFO ] sampling completed, taking 6.30s" >&2
+echo "[INFO ] sample completed in 6.30 s" >&2
 som=certo; if [[ "\$b" == Vulkan* ]] && $wrong; then som=errado; fi
 mkdir -p "\$(dirname "\$out")"; for i in 0000 0001 0002; do echo "\$som" > "\$(dirname "\$out")/q_\$i.png"; done
 ''');

@@ -102,22 +102,27 @@ class SceneReader {
   var _step = 0;
   var _decoding = false;
 
+  /// Segundos da última etapa, informados pelo motor.
+  double? pace;
+
   Progress? read(String line) {
-    final m = RegExp(r'\b(\d+)/(\d+) - [\d.]+\s*(?:s/it|it/s)').firstMatch(line), top = 1 - decodeShare;
+    final m = RegExp(r'\b(\d+)/(\d+) - ([\d.]+)\s*(s/it|it/s)').firstMatch(line), top = 1 - decodeShare;
     if (m != null) {
       final a = int.parse(m.group(1)!), b = int.parse(m.group(2)!);
       if (!_decoding && b == steps && a >= _step) {
         _step = a;
-        return Progress(0.08 + (top - 0.08) * a / b, 'Criando as imagens');
+        final t = double.tryParse(m.group(3)!) ?? 0;
+        if (t > 0) pace = m.group(4) == 's/it' ? t : 1 / t;
+        return Progress(0.08 + (top - 0.08) * a / b, a < b ? 'Criando as imagens, etapa ${a + 1} de $b' : 'Montando os quadros');
       }
       if (_decoding && b > 0) return Progress(top + (0.99 - top) * a / b, 'Montando os quadros');
       return null;
     }
-    if (line.contains('sampling completed') || line.contains('decoding')) {
+    if (RegExp('sampl(e|ing) completed').hasMatch(line)) {
       _decoding = true;
       return Progress(top, 'Montando os quadros');
     }
-    if (_step == 0 && !_decoding && (line.contains('sampling using') || line.contains('generating'))) return const Progress(0.08, 'Criando as imagens');
+    if (_step == 0 && !_decoding && line.contains('encode_prompt completed')) return Progress(0.08, 'Criando as imagens, etapa 1 de $steps');
     return null;
   }
 }
@@ -125,7 +130,9 @@ class SceneReader {
 /// stable-diffusion.cpp, executado como processo separado. Um travamento dele não derruba o aplicativo.
 class VideoEngine {
   final runner = Runner();
-  Process? get running => runner._p;
+
+  /// Segundos por etapa na última cena criada.
+  double? pace;
 
   /// Cria os quadros de uma cena em [out], numerados, e devolve a lista em ordem.
   Future<List<File>> frames({required Device device, required Directory models, required Directory work, required Directory out, required AiModel model, required String prompt, required int width, required int height, required int count, required int seed,
@@ -146,6 +153,7 @@ class VideoEngine {
       final now = reader.read(l);
       if (now != null) onProgress(now);
     });
+    pace = reader.pace;
     final list = out.listSync().whereType<File>().where((f) => f.path.endsWith('.png')).toList()..sort((a, b) => a.path.compareTo(b.path));
     if (list.length < 2) throw const AiError('O motor terminou sem criar as imagens. Tente de novo.');
     return list;
