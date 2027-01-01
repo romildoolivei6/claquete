@@ -135,19 +135,20 @@ class VideoEngine {
   double? pace;
 
   /// Cria os quadros de uma cena em [out], numerados, e devolve a lista em ordem.
+  /// [quick]: decodificador pequeno. [probe]: uma etapa só, para comparar a placa com o processador sem que as diferenças cresçam.
   Future<List<File>> frames({required Device device, required Directory models, required Directory work, required Directory out, required AiModel model, required String prompt, required int width, required int height, required int count, required int seed,
-      bool quick = false, bool fast = false, File? first, File? preview, required void Function(Progress) onProgress}) async {
+      bool quick = false, bool fast = false, bool probe = false, File? first, File? preview, required void Function(Progress) onProgress}) async {
     String m(ModelFile f) => '${models.path}${Platform.pathSeparator}${f.name}';
-    final text = File('${work.path}${Platform.pathSeparator}cena.txt')..writeAsStringSync(prompt), gpu = device.gpu;
+    final text = File('${work.path}${Platform.pathSeparator}cena.txt')..writeAsStringSync(prompt), gpu = device.gpu, steps = probe ? 1 : model.steps;
     final args = ['-M', 'vid_gen', '--diffusion-model', m(model.main), '--t5xxl', m(textReader), if (quick) ...['--taesd', m(quickDecoder)] else ...['--vae', m(fineDecoder), '--vae-tiling', '--vae-tile-size', '256x256'],
-      '--prompt-file', text.path, '-W', '$width', '-H', '$height', '--video-frames', '$count', '--fps', '$fps', '-s', '$seed', '--rng', 'cpu', '-t', '${device.threads}', '--backend', gpu?.id ?? 'cpu', '-v',
-      '--steps', '${model.steps}',
+      '--prompt-file', text.path, '-W', '$width', '-H', '$height', '--video-frames', '$count', '--fps', '$fps', '-s', '$seed', '--rng', 'cpu', '-t', '${device.threads}', '--backend', gpu?.id ?? 'cpu', '--max-ram', (device.ramMb / 1024 * 0.55).toStringAsFixed(1), '-v',
+      '--steps', '$steps',
       if (model.studio) ...['--sampling-method', 'euler', '--cfg-scale', '5', '--flow-shift', '5', '-n', 'static image, blurry, low quality, watermark, subtitles, text, deformed hands, extra limbs, distorted face']
-      else ...['--sampling-method', 'lcm', '--cfg-scale', '1', if (model.steps == 3) ...['--sigmas', '1,0.757,0.522,0']],
+      else ...['--sampling-method', 'lcm', '--cfg-scale', '1', '--sigmas', probe ? '1,0' : '1,0.757,0.522,0'],
       if (first != null) ...['-i', first.path], if (preview != null) ...['--preview', 'proj', '--preview-path', preview.path],
       '-o', '${out.path}${Platform.pathSeparator}q_%04d.png'];
     out.createSync(recursive: true);
-    final reader = SceneReader(model.steps, decodeShare: quick ? 0.12 : 0.35);
+    final reader = SceneReader(steps, decodeShare: quick ? 0.12 : 0.35);
     onProgress(const Progress(0.01, 'Lendo a descrição'));
     await runner.run(_exe(device, 'video', 'sd-cli'), args, work, env: gpu != null && !fast ? safeGpu : const {}, gpu: gpu != null, onLine: (l) {
       final now = reader.read(l);

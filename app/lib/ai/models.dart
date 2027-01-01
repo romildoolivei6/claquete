@@ -42,13 +42,13 @@ const quickDecoder = ModelFile('taew2_2.safetensors', 'Kijai/WanVideo_comfy', 22
 const _parts = [textReader, fineDecoder, quickDecoder];
 
 const aiModels = [
-  AiModel(id: 'fast-q6', kind: ModelKind.video, name: 'Wan 2.2 Rápido', about: 'Cria em 3 etapas, em vez de 30. O melhor equilíbrio entre tempo e imagem.', memoryMb: 6400, quality: 2, gpuMb: 5600,
+  AiModel(id: 'fast-q6', kind: ModelKind.video, name: 'Wan 2.2 Rápido', about: 'Cria em 3 etapas, em vez de 30. O melhor equilíbrio entre tempo e imagem.', memoryMb: 8300, quality: 2, gpuMb: 5600,
       files: [ModelFile('FastWan2.2-TI2V-5B-q6_k.gguf', 'Green-Sky/FastWan2.2-TI2V-5B-FullAttn-GGUF', 4210247200, '416a87e30f2328dbefd7666ac90b395ead74f443748ff31c83483ac4ac6121cc'), ..._parts]),
-  AiModel(id: 'fast-q8', kind: ModelKind.video, name: 'Wan 2.2 Rápido Alta', about: 'As mesmas 3 etapas, quase igual ao modelo original. Para placas com 10 GB ou mais.', memoryMb: 7600, quality: 3, gpuMb: 9800,
+  AiModel(id: 'fast-q8', kind: ModelKind.video, name: 'Wan 2.2 Rápido Alta', about: 'As mesmas 3 etapas, quase igual ao modelo original. Para placas com 10 GB ou mais.', memoryMb: 9500, quality: 3, gpuMb: 9800,
       files: [ModelFile('FastWan2.2-TI2V-5B-q8_0.gguf', 'Green-Sky/FastWan2.2-TI2V-5B-FullAttn-GGUF', 5412844128, 'b62f50ff87c4dfa2910c6883d45015e05b709366581698b302e259e7f25c9208'), ..._parts]),
-  AiModel(id: 'wan-q4', kind: ModelKind.video, name: 'Wan 2.2 Estúdio', about: 'O modelo original, em 30 etapas. Segue melhor o pedido, mas leva cerca de 20 vezes mais tempo. Use com placa de vídeo.', memoryMb: 5600, quality: 4, slow: true, steps: 30, gpuMb: 5600,
+  AiModel(id: 'wan-q4', kind: ModelKind.video, name: 'Wan 2.2 Estúdio', about: 'O modelo original, em 30 etapas. Segue melhor o pedido, mas leva cerca de 20 vezes mais tempo. Use com placa de vídeo.', memoryMb: 7500, quality: 4, slow: true, steps: 30, gpuMb: 5600,
       files: [ModelFile('Wan2.2-TI2V-5B-Q4_K_M.gguf', 'QuantStack/Wan2.2-TI2V-5B-GGUF', 3433116000, '95b19697b7f98e65b0a543640e9ca7b4dfec32e2a6e3731e8e10708be52655e2'), ..._parts]),
-  AiModel(id: 'wan-q8', kind: ModelKind.video, name: 'Wan 2.2 Estúdio Alta', about: 'O modelo original em 30 etapas, na versão maior. Para placas fortes, com 10 GB ou mais.', memoryMb: 7600, quality: 5, slow: true, steps: 30, gpuMb: 9800,
+  AiModel(id: 'wan-q8', kind: ModelKind.video, name: 'Wan 2.2 Estúdio Alta', about: 'O modelo original em 30 etapas, na versão maior. Para placas fortes, com 10 GB ou mais.', memoryMb: 9500, quality: 5, slow: true, steps: 30, gpuMb: 9800,
       files: [ModelFile('Wan2.2-TI2V-5B-Q8_0.gguf', 'QuantStack/Wan2.2-TI2V-5B-GGUF', 5400179040, '57bece983817ab2f957546683bb670f13be7d99022d45674840cd999a050ea8f'), ..._parts]),
   AiModel(id: 'qwen-2b', kind: ModelKind.text, name: 'Qwen 3.5 2B', about: 'O mais leve, mas as ideias saem mais simples.', memoryMb: 1600, quality: 1, gpuMb: 1900,
       files: [ModelFile('Qwen3.5-2B-Q4_0.gguf', 'unsloth/Qwen3.5-2B-GGUF', 1214873856, 'cd70221bebaee0503e0f6717e174250cd7825aa88438b3aabec9ad55731d9bb1')]),
@@ -163,16 +163,16 @@ const fps = 24;
 /// Quadros de uma cena: o modelo trabalha com 4n + 1.
 int framesOf(int seconds) => seconds * fps + 1;
 
-/// Segundos de uma etapa no computador de referência: 4 núcleos virtuais de servidor (AMD EPYC 7763), sem placa de vídeo.
+/// Segundos de uma etapa no computador de referência: 4 núcleos virtuais de servidor, sem placa de vídeo.
 /// Medido com 512 x 288 e 49 quadros; para outros tamanhos, vale a conta de operações do modelo.
 double referenceStep(AiModel m, int w, int h, int frames) {
   final tokens = (w ~/ 32) * (h ~/ 32) * ((frames - 1) ~/ 4 + 1);
-  return (tokens * 10 + tokens * tokens * 3.7e-4) / 83 * (m.studio ? 2 : 1);
+  return (tokens * 10 + tokens * tokens * 3.7e-4) / 400 * (m.studio ? 2 : 1);
 }
 
 /// Segundos de uma cena no computador de referência: texto, etapas e montagem dos quadros.
-double referenceSeconds(AiModel m, Grade g, Shape s, int seconds) {
+double referenceSeconds(AiModel m, Grade g, Shape s, int seconds, {bool quick = true}) {
   final (w, h) = g.size(s);
   final frames = framesOf(seconds);
-  return 35 + referenceStep(m, w, h, frames) * m.steps + w * h * frames / 1e6 * (g == Grade.draft ? 2.4 : 16);
+  return 25 + referenceStep(m, w, h, frames) * m.steps + w * h * frames / 1e6 * (quick ? 1.8 : 60);
 }

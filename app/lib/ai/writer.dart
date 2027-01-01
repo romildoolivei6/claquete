@@ -147,10 +147,10 @@ List<String> parseThemes(String text, int count) => [
       for (final l in text.split('\n')) if (RegExp(r'^\W*\d{1,2}[.)\-:]').hasMatch(l.trim())) _clean(l.trim().replaceFirst(RegExp(r'^\W*\d{1,2}[.)\-:]+'), '')).replaceAll(RegExp(r'\.$'), ''),
     ].where((t) => t.length > 3).take(count).toList();
 
-/// O texto final que vai para o modelo de vídeo.
+/// O texto final que vai para o modelo de vídeo. O estilo vem no começo e no fim: só no fim, o modelo tende a ignorar.
 String enginePrompt(Scene s, String style) {
-  final text = (s.prompt.isEmpty ? s.text : s.prompt).trim(), tags = styleOf(style).tags;
-  return '${text.endsWith('.') ? text : '$text.'} ${tags[0].toUpperCase()}${tags.substring(1)}.';
+  final text = (s.prompt.isEmpty ? s.text : s.prompt).trim(), look = styleOf(style);
+  return '${look.lead}. ${text.endsWith('.') ? text : '$text.'} ${look.tags}.';
 }
 
 /// Pedidos com nudez ou sexo. O aplicativo não cria esse tipo de vídeo.

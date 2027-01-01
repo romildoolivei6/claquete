@@ -209,8 +209,11 @@ class Studio extends Notifier<Work> {
 
   // --- tempo e qualidade ---
   String _speedKey(AiModel m, Grade g) => 'speed_${gpu?.id ?? 'CPU'}_${m.id}_${g.name}';
-  double _speed(AiModel m, Grade g) => double.tryParse(_setting(_speedKey(m, g)) ?? '') ?? tested[gpu?.id ?? 'CPU'] ?? (gpu == null ? (4 / device.threads).clamp(0.15, 1.6) : gpu!.integrated ? 0.3 : 0.03);
-  double _sceneSeconds(AiModel m, Grade g, Draft d) => referenceSeconds(m, g, d.shape, d.seconds) * _speed(m, g);
+  double _speed(AiModel m, Grade g) => double.tryParse(_setting(_speedKey(m, g)) ?? '') ?? tested[gpu?.id ?? 'CPU'] ?? (gpu == null ? (4 / device.threads).clamp(0.3, 1.6) : gpu!.integrated ? 0.3 : 0.03);
+  double _sceneSeconds(AiModel m, Grade g, Draft d) => referenceSeconds(m, g, d.shape, d.seconds, quick: _quick(g)) * _speed(m, g);
+
+  /// O decodificador completo leva dezenas de minutos no processador; lá, e no rascunho, vale o pequeno.
+  bool _quick(Grade g) => gpu == null || g == Grade.draft;
 
   /// A melhor qualidade que este computador faz em um tempo razoável por cena.
   Grade autoGrade(Draft d, [AiModel? model]) {
@@ -463,7 +466,7 @@ class Studio extends Notifier<Work> {
     var d = task.request;
     final grade = d.grade!;
     final (w, h) = grade.size(d.shape);
-    final quick = grade == Grade.draft, where = device, id = task.id, work = paths.fresh('video'), from = d.redo?['video'] as String?;
+    final quick = _quick(grade), where = device, id = task.id, work = paths.fresh('video'), from = d.redo?['video'] as String?;
     paths.folder(id).createSync(recursive: true);
     final only = d.redo?['scene'] as int?, todo = [for (var i = 0; i < d.scenes.length; i++) if (only == null || only == i) i];
     if (d.image.isNotEmpty && !File(d.image).existsSync()) throw const AiError('A foto escolhida não está mais na pasta. Escolha outra ou tire a foto do vídeo.');
@@ -512,8 +515,8 @@ class Studio extends Notifier<Work> {
         _set(state.copy(progress: Progress((n + p.fraction * 0.98) / todo.length, p.label), preview: stamp != seen ? state.preview + 1 : null));
         seen = stamp;
       });
-      await _save.set(_speedKey(model, grade), (clock.elapsedMilliseconds / 1000 / referenceSeconds(model, grade, d.shape, d.seconds)).toStringAsFixed(4));
-      await montage.scene(where, folder, File(paths.scene(id, i)), work, skipFirst: d.linked && i > 0 && first != null);
+      await _save.set(_speedKey(model, grade), (clock.elapsedMilliseconds / 1000 / referenceSeconds(model, grade, d.shape, d.seconds, quick: quick)).toStringAsFixed(4));
+      await montage.scene(where, folder, File(paths.scene(id, i)), work, skipFirst: first != null);
       await frames.last.copy(paths.last(id, i));
       await montage.still(where, File(paths.scene(id, i)), File(paths.still(id, i)), work, at: d.seconds / 2);
     }
@@ -578,8 +581,8 @@ class Studio extends Notifier<Work> {
       _set(state.copy(testing: () => label, progress: const Progress(0, 'Preparando'), startedAt: nowMs()));
       final work = paths.fresh('teste'), clock = Stopwatch()..start(), d = _boot.device.using(gpu: g, threads: device.threads), count = real ? framesOf(2) : 9;
       final (w, h) = real ? Grade.draft.size(Shape.wide) : (256, 256);
-      final list = await engine.frames(device: d, models: downloader.dir, work: work, out: Directory(_join(work.path, 'quadros')), model: model, prompt: 'A red apple on a wooden table, soft daylight, static camera.', width: w, height: h, count: count, seed: 7, quick: true, fast: fast, onProgress: (p) => _set(state.copy(progress: p)));
-      final pace = engine.pace ?? clock.elapsedMilliseconds / 1000 / model.steps;
+      final list = await engine.frames(device: d, models: downloader.dir, work: work, out: Directory(_join(work.path, 'quadros')), model: model, prompt: 'A red apple on a wooden table, soft daylight, static camera.', width: w, height: h, count: count, seed: 7, quick: true, fast: fast, probe: true, onProgress: (p) => _set(state.copy(progress: p)));
+      final pace = engine.pace ?? clock.elapsedMilliseconds / 1000;
       return (pace / referenceStep(model, w, h, count), real ? const <int>[] : await montage.gray(d, list[list.length ~/ 2], work));
     }
 

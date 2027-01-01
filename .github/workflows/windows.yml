@@ -59,6 +59,9 @@ jobs:
         run: ./scripts/vulkan-windows.ps1 -SoTeste
       - shell: bash
         run: bash scripts/teste-motores-windows.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: placa, path: app/build/placa, retention-days: 5 }
 
   windows:
     needs: [motores, app]
@@ -113,7 +116,7 @@ jobs:
 
   # Deixa a última compilação em um ramo próprio, para conferir.
   compilacao:
-    needs: [app, windows]
+    needs: [app, windows, motores-teste]
     if: always() && needs.app.result != 'cancelled'
     runs-on: ubuntu-latest
     permissions: { contents: write }
@@ -121,6 +124,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { path: /tmp/tudo }
       - run: |
-          mkdir /tmp/r && cd /tmp/r && git init -q -b compilacao-windows && (cp /tmp/tudo/windows/* . 2>/dev/null || true) && cp -r /tmp/tudo/telas-windows /tmp/tudo/telas-teste . 2>/dev/null || true
+          mkdir /tmp/r && cd /tmp/r && git init -q -b compilacao-windows && (cp /tmp/tudo/windows/* . 2>/dev/null || true); for d in telas-windows telas-teste placa; do cp -r /tmp/tudo/$d . 2>/dev/null || true; done
           echo "${{ github.sha }}" > commit.txt; ls -la; git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Compilação para Windows de ${{ github.sha }}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" compilacao-windows

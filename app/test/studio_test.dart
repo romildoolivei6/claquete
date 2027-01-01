@@ -111,8 +111,8 @@ void main() {
       expect(v.height, greaterThan(v.width));
       expect(files, containsAll(['video.mp4', 'capa.jpg', 'cena_01.mp4', 'cena_03.mp4', 'fim_03.png']));
       expect(log('prompts.txt'), contains('The same caramel-colored mongrel dog'));
-      expect(log('prompts.txt'), contains('Cinematic live-action film'));
-      expect(log('pedidos.txt').split('\n').first, allOf(contains('--steps 3'), contains('--sigmas 1,0.757,0.522,0'), contains('--backend cpu')));
+      expect(log('prompts.txt'), startsWith('Cinematic live-action film. A caramel'));
+      expect(log('pedidos.txt').split('\n').first, allOf(contains('--steps 3'), contains('--sigmas 1,0.757,0.522,0'), contains('--backend cpu'), contains('--max-ram 8.6'), contains('--taesd')));
       expect((await s.db.messages(id)).last.role, 'task');
       expect(nativeCalls.where((m) => m.method == 'guard'), isNotEmpty, reason: 'os motores terminam junto com o aplicativo');
     });
@@ -136,7 +136,7 @@ void main() {
       await s.retry(id, ready: true);
       await s.generate(id, (await s.db.project(id))!.draft);
       expect((await s.db.videos()).length, 1);
-      expect(log('prompts.txt'), startsWith('Um barco no mar. Cinematic'));
+      expect(log('prompts.txt'), startsWith('Cinematic live-action film. Um barco no mar. Natural'));
     });
     test('recusa nudez', () async {
       final (c, s) = await start();
