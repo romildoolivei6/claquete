@@ -42,6 +42,24 @@ jobs:
         shell: pwsh
         run: ./scripts/compilar-${{ matrix.parte }}-windows.ps1
 
+  motores-teste:
+    needs: motores
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: motores-windows/video, key: "motor-video-${{ hashFiles('scripts/compilar-video-windows.ps1', 'scripts/video-commit.txt') }}", fail-on-cache-miss: true }
+      - uses: actions/cache/restore@v4
+        with: { path: motores-windows/texto, key: "motor-texto-${{ hashFiles('scripts/compilar-texto-windows.ps1', 'scripts/llama-commit.txt') }}", fail-on-cache-miss: true }
+      - uses: ilammy/msvc-dev-cmd@v1
+      - shell: pwsh
+        run: ./scripts/preparar-motores.ps1
+      - shell: pwsh
+        run: ./scripts/vulkan-windows.ps1 -SoTeste
+      - shell: bash
+        run: bash scripts/teste-motores-windows.sh
+
   windows:
     needs: [motores, app]
     runs-on: windows-latest
@@ -75,9 +93,6 @@ jobs:
       - name: Instalar, abrir, atualizar e desinstalar
         shell: pwsh
         run: ./scripts/teste-windows.ps1
-      - name: Vulkan por software, para testar o caminho da placa de vídeo
-        shell: pwsh
-        run: ./scripts/vulkan-windows.ps1 -SoTeste
       - name: Placa de som virtual, para testar o player
         uses: LABSN/sound-ci-helpers@v1
       - name: Fluxo completo com os modelos de verdade
