@@ -1,0 +1,27 @@
+name: Claquete Windows
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: read }
+
+jobs:
+  motores:
+    concurrency: { group: "motores-${{ matrix.parte }}", cancel-in-progress: false }
+    strategy: { fail-fast: false, matrix: { parte: [video, texto] } }
+    runs-on: windows-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+      - id: guardados
+        uses: actions/cache@v4
+        with:
+          path: motores-windows/${{ matrix.parte }}
+          key: motor-${{ matrix.parte }}-${{ hashFiles(format('scripts/compilar-{0}-windows.ps1', matrix.parte), matrix.parte == 'video' && 'scripts/video-commit.txt' || 'scripts/llama-commit.txt') }}
+      - if: steps.guardados.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: ./scripts/vulkan-windows.ps1
+      - if: steps.guardados.outputs.cache-hit != 'true'
+        uses: ilammy/msvc-dev-cmd@v1
+      - if: steps.guardados.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: ./scripts/compilar-${{ matrix.parte }}-windows.ps1
