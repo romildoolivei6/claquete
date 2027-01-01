@@ -127,7 +127,7 @@ class _Preview extends ConsumerWidget {
   }
 }
 
-Future<void> saveVideo(BuildContext context, Studio studio, Video v) => guard(context, () async {
+Future<void> saveVideo(BuildContext context, Studio studio, Film v) => guard(context, () async {
       final path = await studio.save(v);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(width: 540, persist: false, duration: const Duration(seconds: 6), content: savedText(path), action: SnackBarAction(label: 'Abrir a pasta', onPressed: () => Native.reveal(path))));
@@ -136,7 +136,7 @@ Future<void> saveVideo(BuildContext context, Studio studio, Video v) => guard(co
 /// O vídeo pronto: ver, baixar e refazer partes.
 class VideoCard extends ConsumerWidget {
   const VideoCard(this.v, {super.key});
-  final Video v;
+  final Film v;
 
   Future<void> _redo(BuildContext context, Studio studio) async {
     var i = 0;

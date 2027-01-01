@@ -45,7 +45,7 @@ class ComputerFacts extends ConsumerWidget {
     Widget row(IconData icon, String title, String text) => Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Icon(icon, size: 22, color: context.colors.secondary), const SizedBox(width: 14), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontWeight: FontWeight.w600, height: 1.3)), if (text.isNotEmpty) Text(text, style: muted)])),
         ]));
-    String usable(Card c) => gpus == null ? 'Conferindo se ela serve para criar vídeos...' : gpus.any((g) => g.name.startsWith(c.name) || c.name.startsWith(g.name)) ? (c.integrated ? 'Embutida no processador, usa a memória dele' : 'Pronta para criar vídeos') : c.integrated ? 'Embutida no processador' : 'O driver não respondeu. Atualize o driver desta placa';
+    String usable(Adapter c) => gpus == null ? 'Conferindo se ela serve para criar vídeos...' : gpus.any((g) => g.name.startsWith(c.name) || c.name.startsWith(g.name)) ? (c.integrated ? 'Embutida no processador, usa a memória dele' : 'Pronta para criar vídeos') : c.integrated ? 'Embutida no processador' : 'O driver não respondeu. Atualize o driver desta placa';
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       for (final c in d.cards) row(Icons.bolt, c.name, '${c.vramMb < 600 ? 'Memória dividida com o computador' : '${gb(c.vramMb)} de memória de vídeo'}${full && c.driver.isNotEmpty ? ', driver ${c.driver}' : ''}. ${usable(c)}.'),
       if (d.cards.isEmpty) row(Icons.bolt, 'Sem placa de vídeo', 'O cálculo fica no processador.'),

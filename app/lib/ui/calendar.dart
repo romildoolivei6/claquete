@@ -98,7 +98,7 @@ class _CalendarViewState extends ConsumerState<CalendarView> {
   }
 
   Widget _many0(BuildContext context) => Padding(padding: const EdgeInsets.all(22), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(_days.isEmpty ? 'Toque nos dias' : '${plural(_days.length, 'dia marcado', 'dias marcados')}', style: display(context, 21)), const SizedBox(height: 8),
+        Text(_days.isEmpty ? 'Toque nos dias' : plural(_days.length, 'dia marcado', 'dias marcados'), style: display(context, 21)), const SizedBox(height: 8),
         Text(_days.isEmpty ? 'Marque quantos quiser, em qualquer mês. Depois você dá um tema para cada um.' : (_days.toList()..sort()).map((d) => '${d.day}/${d.month}').join(', '), style: TextStyle(color: context.colors.onSurfaceVariant, height: 1.5)), const SizedBox(height: 18),
         FilledButton.icon(key: const Key('dar_temas'), icon: const Icon(Icons.edit_calendar_outlined, size: 20), label: const Text('Dar os temas'), onPressed: _days.isEmpty ? null : () => setState(() => _writing = true)),
         TextButton(onPressed: _close, child: const Text('Cancelar')),
@@ -159,7 +159,7 @@ class _PlanTile extends ConsumerWidget {
   final VoidCallback onEdit;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final studio = ref.read(studioProvider.notifier), r = run, video = (ref.watch(videosProvider).value ?? const <Video>[]).where((v) => v.id == r?.videoId).firstOrNull, late = r == null && p.at(day).isBefore(DateTime.now()), muted = TextStyle(color: context.colors.onSurfaceVariant, fontSize: 13.5, height: 1.4);
+    final studio = ref.read(studioProvider.notifier), r = run, video = (ref.watch(videosProvider).value ?? const <Film>[]).where((v) => v.id == r?.videoId).firstOrNull, late = r == null && p.at(day).isBefore(DateTime.now()), muted = TextStyle(color: context.colors.onSurfaceVariant, fontSize: 13.5, height: 1.4);
     final (icon, color) = _look(context, r, past);
     final status = switch (r?.status) { 'completed' => video == null ? 'Criado, mas o vídeo foi apagado' : 'Pronto', 'failed' => r!.error, 'running' => 'Criando agora', _ => late ? (past ? 'Não foi criado: o aplicativo estava fechado' : 'Na fila: começa quando o computador estiver livre') : '${p.ready ? 'Prompt pronto' : plural(p.scenes, 'cena', 'cenas')}, ${p.options.shape.label.toLowerCase()}, ${p.options.style.toLowerCase()}' };
     void open() {
@@ -170,7 +170,7 @@ class _PlanTile extends ConsumerWidget {
     return Panel(key: Key('tema_${p.id}'), padding: const EdgeInsets.fromLTRB(14, 12, 8, 8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [Icon(icon, size: 17, color: color), const SizedBox(width: 6), Text(p.time, style: const TextStyle(fontWeight: FontWeight.w600)), if (p.repeat != Repeat.none) Text('  ${p.repeat.label.toLowerCase()}', style: muted)]), const SizedBox(height: 6),
       Text(p.theme, maxLines: 5, overflow: TextOverflow.ellipsis, style: const TextStyle(height: 1.4, fontSize: 15)), const SizedBox(height: 4), Text(status, style: muted.copyWith(color: r?.status == 'failed' ? context.colors.error : null)),
-      if (video != null) Padding(padding: const EdgeInsets.only(top: 10), child: InkWell(onTap: () => enlarge(context, video), child: Stack(alignment: Alignment.center, children: [Thumb(video, width: 200), const Icon(Icons.play_circle_fill, size: 40, color: Colors.white)]))),
+      if (video != null) Padding(padding: const EdgeInsets.only(top: 10), child: InkWell(onTap: () => enlarge(context, video), child: Stack(alignment: Alignment.center, children: [Poster(video, width: 200), const Icon(Icons.play_circle_fill, size: 40, color: Colors.white)]))),
       Wrap(children: [
         if (r != null && r.status != 'running' && r.projectId.isNotEmpty) TextButton(onPressed: open, child: const Text('Abrir')),
         if (video != null) TextButton(onPressed: () => saveVideo(context, studio, video), child: const Text('Baixar')),

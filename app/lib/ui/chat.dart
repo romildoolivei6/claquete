@@ -62,7 +62,7 @@ class _ConversationState extends ConsumerState<Conversation> {
     ref.listen(openProjectProvider, (_, next) {
       if (next == null) _text.clear();
     });
-    final tasks = {for (final t in ref.watch(tasksProvider).value ?? const <GenTask>[]) t.id: t}, videos = {for (final v in ref.watch(videosProvider).value ?? const <Video>[]) v.id: v};
+    final tasks = {for (final t in ref.watch(tasksProvider).value ?? const <GenTask>[]) t.id: t}, videos = {for (final v in ref.watch(videosProvider).value ?? const <Film>[]) v.id: v};
     final lastDraft = messages.where((m) => m.draft != null).lastOrNull?.id, composing = w.composing != null && w.composing == id, studio = ref.read(studioProvider.notifier), missing = studio.active(ModelKind.video) == null;
     _follow(messages.length + (composing ? 1 : 0));
     return Column(children: [

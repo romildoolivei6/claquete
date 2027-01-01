@@ -21,7 +21,7 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
   var _query = '';
   @override
   Widget build(BuildContext context) {
-    final all = ref.watch(videosProvider).value ?? const <Video>[], q = fold(_query.trim()), list = [for (final v in all) if (q.isEmpty || fold('${v.title} ${v.params.style} ${v.params.scenes.map((s) => s.text).join(' ')}').contains(q)) v], studio = ref.read(studioProvider.notifier), muted = TextStyle(color: context.colors.onSurfaceVariant, fontSize: 13.5);
+    final all = ref.watch(videosProvider).value ?? const <Film>[], q = fold(_query.trim()), list = [for (final v in all) if (q.isEmpty || fold('${v.title} ${v.params.style} ${v.params.scenes.map((s) => s.text).join(' ')}').contains(q)) v], studio = ref.read(studioProvider.notifier), muted = TextStyle(color: context.colors.onSurfaceVariant, fontSize: 13.5);
     return Padding(padding: const EdgeInsets.fromLTRB(32, 26, 32, 0), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
         Expanded(child: Text('Meus vídeos', style: display(context, 27))),
@@ -33,7 +33,7 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
               final v = list[i];
               return Panel(key: Key('item_${v.id}'), padding: EdgeInsets.zero, onTap: () => enlarge(context, v), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(child: LayoutBuilder(builder: (_, b) => Stack(fit: StackFit.expand, children: [
-                      Thumb(v, width: b.maxWidth),
+                      Poster(v, width: b.maxWidth),
                       Positioned(right: 8, bottom: 8, child: Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(4)), child: Text(formatDuration(v.durationMs), style: const TextStyle(color: Colors.white, fontSize: 12.5)))),
                     ]))),
                 Padding(padding: const EdgeInsets.fromLTRB(14, 8, 2, 8), child: Row(children: [

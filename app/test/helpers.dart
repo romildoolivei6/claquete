@@ -39,7 +39,7 @@ Future<AppDatabase> memoryDb() {
   return AppDatabase.open(inMemoryDatabasePath, factory: databaseFactoryFfiNoIsolate);
 }
 
-Device device({int ramMb = 16000, int freeMb = 90000, String libDir = '/nao-existe', List<Card> cards = const []}) =>
+Device device({int ramMb = 16000, int freeMb = 90000, String libDir = '/nao-existe', List<Adapter> cards = const []}) =>
     Device(name: 'PC', cpu: 'AMD Ryzen 5 5600', ramMb: ramMb, ramFreeMb: 9000, freeMb: freeMb, threads: 4, cores: 6, logical: 12, system: 'Windows 11 24H2 (26100)', features: 'AVX, AVX2', libDir: libDir, cards: cards);
 
 Future<Boot> testBoot({Map<String, String> settings = const {'ready': '1'}, Device? on, String Function(ModelFile)? urlOf}) async {
@@ -59,8 +59,8 @@ void fakeModel(Boot b, String id) {
 }
 
 /// Um vídeo pronto na biblioteca, com uma capa de verdade.
-Future<Video> addVideo(Boot b, {String title = 'Café na chuva', String project = '', Draft params = plan, int w = 832, int h = 480}) async {
-  final v = Video(id: newId(), title: title, projectId: project, durationMs: 4000, width: w, height: h, model: 'Wan 2.2 Rápido', params: params, size: 3200000, tookS: 260, createdAt: nowMs());
+Future<Film> addVideo(Boot b, {String title = 'Café na chuva', String project = '', Draft params = plan, int w = 832, int h = 480}) async {
+  final v = Film(id: newId(), title: title, projectId: project, durationMs: 4000, width: w, height: h, model: 'Wan 2.2 Rápido', params: params, size: 3200000, tookS: 260, createdAt: nowMs());
   final d = b.paths.folder(v.id)..createSync(recursive: true);
   for (final n in ['video.mp4', 'cena_01.mp4', 'cena_02.mp4', 'fim_01.png', 'fim_02.png']) {
     File('${d.path}/$n').writeAsStringSync('original $n');

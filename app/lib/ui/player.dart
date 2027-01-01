@@ -14,7 +14,7 @@ import 'widgets.dart';
 /// A capa do vídeo, que vira o player quando a pessoa aperta tocar.
 class VideoBox extends ConsumerStatefulWidget {
   const VideoBox(this.v, {super.key, this.autoplay = false});
-  final Video v;
+  final Film v;
   final bool autoplay;
 
   /// O player aberto por último, para os testes acompanharem.
@@ -103,7 +103,7 @@ class _VideoBoxState extends ConsumerState<VideoBox> {
 }
 
 /// O vídeo grande, por cima da janela.
-Future<void> enlarge(BuildContext context, Video v) => showDialog<void>(context: context, barrierColor: Colors.black87, builder: (c) => Dialog(backgroundColor: Colors.transparent, elevation: 0, insetPadding: const EdgeInsets.all(28), child: Stack(children: [
+Future<void> enlarge(BuildContext context, Film v) => showDialog<void>(context: context, barrierColor: Colors.black87, builder: (c) => Dialog(backgroundColor: Colors.transparent, elevation: 0, insetPadding: const EdgeInsets.all(28), child: Stack(children: [
       Center(child: VideoBox(v, autoplay: true)),
       Positioned(top: 0, right: 0, child: IconButton.filledTonal(tooltip: 'Fechar', icon: const Icon(Icons.close), onPressed: () => Navigator.pop(c))),
     ])));
@@ -112,9 +112,9 @@ Future<void> enlarge(BuildContext context, Video v) => showDialog<void>(context:
 Widget savedText(String path) => Text('Salvo: $path', maxLines: 2, overflow: TextOverflow.ellipsis);
 
 /// Miniatura parada, para listas e para o calendário.
-class Thumb extends ConsumerWidget {
-  const Thumb(this.v, {super.key, this.width = 96});
-  final Video v;
+class Poster extends ConsumerWidget {
+  const Poster(this.v, {super.key, this.width = 96});
+  final Film v;
   final double width;
   @override
   Widget build(BuildContext context, WidgetRef ref) => ClipRRect(borderRadius: BorderRadius.circular(6), child: SizedBox(width: width, height: width * 9 / 16, child: Image.file(File(ref.watch(bootProvider).paths.cover(v.id)), fit: BoxFit.cover, excludeFromSemantics: true, cacheWidth: (width * MediaQuery.devicePixelRatioOf(context) * 1.8).round(), errorBuilder: (_, _, _) => ColoredBox(color: context.colors.surfaceContainerHighest, child: const Icon(Icons.movie_outlined)))));

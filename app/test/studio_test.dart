@@ -148,7 +148,8 @@ void main() {
 
   group('criação', () {
     test('cenas ligadas começam no último quadro da anterior, e a trilha entra no fim', () async {
-      final (_, s) = await start(), id = await s.db.createProject('x'), music = File('${engines.path}/trilha.mp3')..writeAsStringSync('x'), photo = File('${engines.path}/foto.jpg')..writeAsStringSync('x');
+      final (c, s) = await start();
+      final id = await s.db.createProject('x'), music = File('${engines.path}/trilha.mp3')..writeAsStringSync('x'), photo = File('${engines.path}/foto.jpg')..writeAsStringSync('x');
       await s.generate(id, plan.withFields({'linked': true, 'music': music.path, 'image': photo.path}));
       final calls = log('pedidos.txt').trim().split('\n');
       expect(calls.first, contains('-i ${s.paths.cache}/video/foto.png'));
@@ -156,7 +157,8 @@ void main() {
       expect(log('montagem.txt'), allOf(contains('-start_number 1'), contains(music.path), contains('afade=t=out')));
     });
     test('refazer uma cena aproveita as outras', () async {
-      final (_, s) = await start(), old = await addVideo(s.ref.read(bootProvider));
+      final (c, s) = await start();
+      final old = await addVideo(c.read(bootProvider));
       final v = (await s.redoScene(old, 1, 'Neve na janela'))!;
       expect(log('pedidos.txt').trim().split('\n').length, 1);
       expect(File(s.paths.scene(v.id, 0)).readAsStringSync(), 'original cena_01.mp4');
@@ -165,7 +167,8 @@ void main() {
       expect(File(s.paths.video(old.id)).readAsStringSync(), 'original video.mp4');
     });
     test('trocar a trilha não cria imagens de novo', () async {
-      final (_, s) = await start(), old = await addVideo(s.ref.read(bootProvider)), music = File('${engines.path}/m.mp3')..writeAsStringSync('x');
+      final (c, s) = await start();
+      final old = await addVideo(c.read(bootProvider)), music = File('${engines.path}/m.mp3')..writeAsStringSync('x');
       expect((await s.changeMusic(old, music.path))!.params.music, music.path);
       expect(log('pedidos.txt'), isEmpty);
     });
@@ -179,7 +182,8 @@ void main() {
       expect(s.paths.folder(t.id).existsSync(), isFalse);
     });
     test('cancelar encerra o motor', () async {
-      final (c, s) = await start(video: 'sleep 30'), id = await s.db.createProject('x'), clock = Stopwatch()..start(), going = s.generate(id, plan);
+      final (c, s) = await start(video: 'sleep 30');
+      final id = await s.db.createProject('x'), clock = Stopwatch()..start(), going = s.generate(id, plan);
       while (c.read(studioProvider).progress.fraction < 0.1) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
       }
@@ -202,7 +206,7 @@ void main() {
     final today = DateTime.now();
     Plan p(String theme, {bool ready = false, int minute = 0, DateTime? day, String id = 'p'}) => Plan(id: id, theme: theme, day: day ?? DateTime(today.year, today.month, today.day), minute: minute, ready: ready, scenes: 3, options: const Draft(seconds: 2, shape: Shape.tall), createdAt: 1);
     test('no dia, escreve o roteiro, cria o vídeo e salva na pasta', () async {
-      final (_, s) = await start();
+      final (c, s) = await start();
       await s.db.savePlans([p('A vida das abelhas')]);
       await s.tick();
       final r = (await s.db.runs()).single, v = (await s.db.videos()).single;
@@ -215,7 +219,7 @@ void main() {
       expect(nativeCalls.where((m) => m.method == 'schedule'), isNotEmpty);
     });
     test('um de cada vez, na ordem, e futuros esperam', () async {
-      final (_, s) = await start();
+      final (c, s) = await start();
       await s.db.savePlans([p('Cena 1: a boat on the sea', ready: true, minute: 1, id: 'b'), p('a cat in the house', ready: true, id: 'a'), p('futuro', day: DateTime(today.year, today.month, today.day + 3), id: 'c')]);
       await s.tick();
       expect((await s.db.runs()).map((r) => r.planId), ['a']);
@@ -224,17 +228,17 @@ void main() {
       expect((await s.db.runs()).map((r) => r.planId).toSet(), {'a', 'b'});
     });
     test('sem modelo, o dia fica com o motivo e dá para tentar de novo', () async {
-      final (_, s) = await start(models: ['fast-q6']);
+      final (c, s) = await start(models: ['fast-q6']);
       await s.db.savePlans([p('A vida das abelhas')]);
       await s.tick();
       expect((await s.db.runs()).single.error, contains('roteiro'));
-      fakeModel(s.ref.read(bootProvider), 'gemma-e2b');
+      fakeModel(c.read(bootProvider), 'gemma-e2b');
       await s.db.deleteRun('p', dayKey(today));
       await s.tick();
       expect((await s.db.runs()).single.status, 'completed');
     });
     test('interrompido no meio é criado de novo ao abrir', () async {
-      final (_, s) = await start();
+      final (c, s) = await start();
       await s.db.savePlans([p('x')]);
       await s.db.saveRun(Run(planId: 'p', day: dayKey(today), status: 'running'));
       await s.db.cleanUp();

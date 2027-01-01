@@ -70,8 +70,8 @@ enum Fit { good, tight, no }
 final _integrated = RegExp(r'(intel(?!.*\barc\b)|radeon(\(tm\))? (vega|graphics|\d{3}m)|microsoft basic)', caseSensitive: false);
 
 /// Placa que o Windows informa, mesmo quando o driver não serve para o motor.
-class Card {
-  const Card(this.name, this.vramMb, this.driver);
+class Adapter {
+  const Adapter(this.name, this.vramMb, this.driver);
   final String name, driver;
   final int vramMb;
   bool get integrated => _integrated.hasMatch(name);
@@ -109,7 +109,7 @@ class Device {
 
   /// Núcleos usados no cálculo.
   final int threads;
-  final List<Card> cards;
+  final List<Adapter> cards;
 
   /// Placa de vídeo em uso. Nulo: processador.
   final Gpu? gpu;
@@ -117,7 +117,7 @@ class Device {
   factory Device.fromWindows(Map<String, dynamic> m, String libDir) => Device(
       name: m['name'] as String, cpu: (m['cpu'] as String).replaceAll(RegExp(r'\((R|TM)\)|\s+(CPU )?@.*$'), '').replaceAll(RegExp(r'\s+'), ' ').trim(), system: m['system'] as String, features: m['features'] as String,
       ramMb: m['ramMb'] as int, ramFreeMb: m['ramFreeMb'] as int, freeMb: m['freeMb'] as int, threads: (m['fast'] as int).clamp(2, 64), cores: m['cores'] as int, logical: m['logical'] as int, libDir: libDir,
-      cards: [for (final c in m['cards'] as List) Card((c as Map)['name'] as String, c['vramMb'] as int, c['driver'] as String)]);
+      cards: [for (final c in m['cards'] as List) Adapter((c as Map)['name'] as String, c['vramMb'] as int, c['driver'] as String)]);
 
   Device using({Gpu? gpu, int? threads}) => Device(name: name, cpu: cpu, ramMb: ramMb, ramFreeMb: ramFreeMb, freeMb: freeMb, threads: threads ?? this.threads, libDir: libDir, gpu: gpu, cores: cores, logical: logical, system: system, features: features, cards: cards);
 

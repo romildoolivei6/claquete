@@ -69,11 +69,11 @@ class ChatMessage {
 }
 
 class Video {
-  const Video({required this.id, required this.title, this.projectId = '', this.durationMs = 0, this.width = 0, this.height = 0, this.model = '', this.params = const Draft(), this.size = 0, this.tookS = 0, required this.createdAt});
+  const Film({required this.id, required this.title, this.projectId = '', this.durationMs = 0, this.width = 0, this.height = 0, this.model = '', this.params = const Draft(), this.size = 0, this.tookS = 0, required this.createdAt});
   final String id, title, projectId, model;
   final int durationMs, width, height, size, tookS, createdAt;
   final Draft params;
-  factory Video.fromRow(Map<String, Object?> r) => Video(id: r['id'] as String, title: r['title'] as String, projectId: r['project_id'] as String, durationMs: r['duration_ms'] as int, width: r['width'] as int, height: r['height'] as int,
+  factory Film.fromRow(Map<String, Object?> r) => Film(id: r['id'] as String, title: r['title'] as String, projectId: r['project_id'] as String, durationMs: r['duration_ms'] as int, width: r['width'] as int, height: r['height'] as int,
       model: r['model'] as String, params: Draft.fromJson(jsonDecode(r['params'] as String) as Map<String, dynamic>), size: r['size'] as int, tookS: r['took_s'] as int, createdAt: r['created_at'] as int);
   Map<String, Object?> toRow() => {'id': id, 'title': title, 'project_id': projectId, 'duration_ms': durationMs, 'width': width, 'height': height, 'model': model, 'params': jsonEncode(params.toJson()), 'size': size, 'took_s': tookS, 'created_at': createdAt};
 }

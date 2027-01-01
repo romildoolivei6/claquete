@@ -417,7 +417,7 @@ class Studio extends Notifier<Work> {
   File get previewFile => File(_join(paths.cache, 'previa.webp'));
 
   /// Cria o vídeo e devolve o resultado. Nulo se não deu certo; o motivo fica na tarefa.
-  Future<Video?> generate(String id, Draft d) async {
+  Future<Film?> generate(String id, Draft d) async {
     final model = active(ModelKind.video);
     if (model == null) {
       await db.clearErrors(id);
@@ -459,11 +459,12 @@ class Studio extends Notifier<Work> {
     await db.updateTask(t.id, status, error);
   }
 
-  Future<Video> _create(GenTask task, AiModel model) async {
+  Future<Film> _create(GenTask task, AiModel model) async {
     var d = task.request;
     final grade = d.grade!;
     final (w, h) = grade.size(d.shape);
-    final quick = grade == Grade.draft, where = device, id = task.id, out = paths.folder(id)..createSync(recursive: true), work = paths.fresh('video'), from = d.redo?['video'] as String?;
+    final quick = grade == Grade.draft, where = device, id = task.id, work = paths.fresh('video'), from = d.redo?['video'] as String?;
+    paths.folder(id).createSync(recursive: true);
     final only = d.redo?['scene'] as int?, todo = [for (var i = 0; i < d.scenes.length; i++) if (only == null || only == i) i];
     if (d.image.isNotEmpty && !File(d.image).existsSync()) throw const AiError('A foto escolhida não está mais na pasta. Escolha outra ou tire a foto do vídeo.');
     if (d.music.isNotEmpty && !File(d.music).existsSync()) throw const AiError('A música escolhida não está mais na pasta. Escolha outra ou tire a trilha do vídeo.');
@@ -521,7 +522,7 @@ class Studio extends Notifier<Work> {
     await montage.join(where, [for (var i = 0; i < d.scenes.length; i++) File(paths.scene(id, i))], File(paths.video(id)), work, seconds: seconds, music: d.music);
     await File(paths.still(id, 0)).copy(paths.cover(id));
     if (Directory(work.path).existsSync()) work.deleteSync(recursive: true);
-    return Video(id: id, title: d.title.isEmpty ? 'Meu vídeo' : d.title, projectId: task.projectId, durationMs: (seconds * 1000).round(), width: w, height: h, model: model.name, params: d.withFields({'redo': null}), size: File(paths.video(id)).lengthSync(), tookS: (nowMs() - started) ~/ 1000, createdAt: nowMs());
+    return Film(id: id, title: d.title.isEmpty ? 'Meu vídeo' : d.title, projectId: task.projectId, durationMs: (seconds * 1000).round(), width: w, height: h, model: model.name, params: d.withFields({'redo': null}), size: File(paths.video(id)).lengthSync(), tookS: (nowMs() - started) ~/ 1000, createdAt: nowMs());
   }
 
   /// Guarda as versões em inglês, para não traduzir de novo na próxima vez.
@@ -538,16 +539,16 @@ class Studio extends Notifier<Work> {
   }
 
   /// Refaz uma cena de um vídeo pronto. O original não é alterado.
-  Future<Video?> redoScene(Video v, int scene, String description) async {
+  Future<Film?> redoScene(Film v, int scene, String description) async {
     final old = v.params.scenes[scene], scenes = [...v.params.scenes];
     if (description != old.text) scenes[scene] = Scene(description, looksEnglish(description) ? description : '');
     return _change(v, v.params.withScenes(scenes).withFields({'title': v.title, 'seed': Random().nextInt(1 << 31), 'redo': {'video': v.id, 'scene': scene}}), 'Refazer a cena ${scene + 1} de "${v.title}"');
   }
 
   /// Troca a trilha de um vídeo pronto, sem recriar as imagens.
-  Future<Video?> changeMusic(Video v, String music) => _change(v, v.params.withFields({'title': v.title, 'music': music, 'redo': {'video': v.id, 'scene': -1}}), music.isEmpty ? 'Tirar a trilha de "${v.title}"' : 'Trocar a trilha de "${v.title}"');
+  Future<Film?> changeMusic(Film v, String music) => _change(v, v.params.withFields({'title': v.title, 'music': music, 'redo': {'video': v.id, 'scene': -1}}), music.isEmpty ? 'Tirar a trilha de "${v.title}"' : 'Trocar a trilha de "${v.title}"');
 
-  Future<Video?> _change(Video v, Draft d, String what) async {
+  Future<Film?> _change(Film v, Draft d, String what) async {
     var id = v.projectId;
     if (await db.project(id) == null) id = await db.createProject(v.title);
     ref.read(openProjectProvider.notifier).open(id);
@@ -674,7 +675,7 @@ class Studio extends Notifier<Work> {
       final v = await generate(id, d);
       if (v == null) {
         final t = (await db.tasks()).where((t) => t.projectId == id).firstOrNull;
-        return mark('failed', error: t?.status == 'cancelled' ? 'Você cancelou esta criação.' : t?.error ?? 'O vídeo não ficou pronto.');
+        return await mark('failed', error: t?.status == 'cancelled' ? 'Você cancelou esta criação.' : t?.error ?? 'O vídeo não ficou pronto.');
       }
       if (_setting('auto_save') != '0') await _quiet(() async => save(v));
       await mark('completed', video: v.id);
@@ -726,9 +727,9 @@ class Studio extends Notifier<Work> {
   Future<String> get saveFolder async => _setting('save_dir') ?? await Native.downloads();
 
   /// Salva uma cópia e devolve o caminho completo.
-  Future<String> save(Video v) async => Native.copyTo(paths.video(v.id), await saveFolder, safeFileName(v.title, 'mp4'));
-  Future<void> reveal(Video v) => Native.reveal(paths.video(v.id));
-  Future<void> delete(Video v) async {
+  Future<String> save(Film v) async => Native.copyTo(paths.video(v.id), await saveFolder, safeFileName(v.title, 'mp4'));
+  Future<void> reveal(Film v) => Native.reveal(paths.video(v.id));
+  Future<void> delete(Film v) async {
     await db.removeVideo(v.id);
     final d = paths.folder(v.id);
     if (d.existsSync()) d.deleteSync(recursive: true);

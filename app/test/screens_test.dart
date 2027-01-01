@@ -34,7 +34,7 @@ void main() {
     downloadsDir = '/tmp';
   });
 
-  const cards = [Card('NVIDIA GeForce RTX 3060', 12109, '32.0.15.6614'), Card('Intel(R) UHD Graphics 770', 128, '31.0.101.5333')];
+  const cards = [Adapter('NVIDIA GeForce RTX 3060', 12109, '32.0.15.6614'), Adapter('Intel(R) UHD Graphics 770', 128, '31.0.101.5333')];
   Future<(Boot, ProviderContainer)> open(WidgetTester t, {Map<String, String> settings = const {'ready': '1', 'theme': 'dark'}, List<String> models = const ['fast-q6', 'gemma-e2b'], Size size = const Size(1280, 800), Future<void> Function(Boot b)? fill}) async {
     t.view
       ..physicalSize = size

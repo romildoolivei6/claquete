@@ -85,9 +85,9 @@ class AppDatabase {
   Future<void> clearErrors(String projectId) => db.delete('messages', where: "project_id = ? AND role IN ('error', 'model')", whereArgs: [projectId]);
 
   // --- vídeos ---
-  Future<List<Video>> videos() async => (await db.query('videos', orderBy: 'created_at DESC')).map(Video.fromRow).toList();
-  Future<Video?> video(String id) async => (await db.query('videos', where: 'id = ?', whereArgs: [id])).map(Video.fromRow).firstOrNull;
-  Future<void> insertVideo(Video v) async {
+  Future<List<Film>> videos() async => (await db.query('videos', orderBy: 'created_at DESC')).map(Film.fromRow).toList();
+  Future<Film?> video(String id) async => (await db.query('videos', where: 'id = ?', whereArgs: [id])).map(Film.fromRow).firstOrNull;
+  Future<void> insertVideo(Film v) async {
     await db.insert('videos', v.toRow());
     _changed();
   }
