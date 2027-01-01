@@ -168,7 +168,8 @@ int framesOf(int seconds) => seconds * fps + 1;
 
 /// Segundos de uma cena no computador de referência: 4 núcleos de servidor, sem placa de vídeo, modelo Rápido.
 double referenceSeconds(AiModel m, Grade g, Shape s, int seconds) {
-  final (w, h) = g.size(s), frames = framesOf(seconds), tokens = (w ~/ 32) * (h ~/ 32) * ((frames - 1) ~/ 4 + 1);
+  final (w, h) = g.size(s);
+  final frames = framesOf(seconds), tokens = (w ~/ 32) * (h ~/ 32) * ((frames - 1) ~/ 4 + 1);
   final pass = (tokens * 10 + tokens * tokens * 3.7e-4) / 190;
   return 35 + pass * m.passes + w * h * frames / 1e6 * (g == Grade.draft ? 3.2 : 16);
 }

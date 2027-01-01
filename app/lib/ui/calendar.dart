@@ -159,7 +159,8 @@ class _PlanTile extends ConsumerWidget {
   final VoidCallback onEdit;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final studio = ref.read(studioProvider.notifier), r = run, video = (ref.watch(videosProvider).value ?? const <Video>[]).where((v) => v.id == r?.videoId).firstOrNull, late = r == null && p.at(day).isBefore(DateTime.now()), (icon, color) = _look(context, r, past), muted = TextStyle(color: context.colors.onSurfaceVariant, fontSize: 13.5, height: 1.4);
+    final studio = ref.read(studioProvider.notifier), r = run, video = (ref.watch(videosProvider).value ?? const <Video>[]).where((v) => v.id == r?.videoId).firstOrNull, late = r == null && p.at(day).isBefore(DateTime.now()), muted = TextStyle(color: context.colors.onSurfaceVariant, fontSize: 13.5, height: 1.4);
+    final (icon, color) = _look(context, r, past);
     final status = switch (r?.status) { 'completed' => video == null ? 'Criado, mas o vídeo foi apagado' : 'Pronto', 'failed' => r!.error, 'running' => 'Criando agora', _ => late ? (past ? 'Não foi criado: o aplicativo estava fechado' : 'Na fila: começa quando o computador estiver livre') : '${p.ready ? 'Prompt pronto' : plural(p.scenes, 'cena', 'cenas')}, ${p.options.shape.label.toLowerCase()}, ${p.options.style.toLowerCase()}' };
     void open() {
       ref.read(openProjectProvider.notifier).open(r!.projectId);

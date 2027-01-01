@@ -461,7 +461,9 @@ class Studio extends Notifier<Work> {
 
   Future<Video> _create(GenTask task, AiModel model) async {
     var d = task.request;
-    final grade = d.grade!, (w, h) = grade.size(d.shape), quick = grade == Grade.draft, where = device, id = task.id, out = paths.folder(id)..createSync(recursive: true), work = paths.fresh('video'), from = d.redo?['video'] as String?;
+    final grade = d.grade!;
+    final (w, h) = grade.size(d.shape);
+    final quick = grade == Grade.draft, where = device, id = task.id, out = paths.folder(id)..createSync(recursive: true), work = paths.fresh('video'), from = d.redo?['video'] as String?;
     final only = d.redo?['scene'] as int?, todo = [for (var i = 0; i < d.scenes.length; i++) if (only == null || only == i) i];
     if (d.image.isNotEmpty && !File(d.image).existsSync()) throw const AiError('A foto escolhida não está mais na pasta. Escolha outra ou tire a foto do vídeo.');
     if (d.music.isNotEmpty && !File(d.music).existsSync()) throw const AiError('A música escolhida não está mais na pasta. Escolha outra ou tire a trilha do vídeo.');
@@ -572,7 +574,8 @@ class Studio extends Notifier<Work> {
     engine.runner.reset();
     Future<(double, List<int>)> run(Gpu? g, String label, {bool fast = false, bool real = false}) async {
       _set(state.copy(testing: () => label, progress: const Progress(0, 'Preparando'), startedAt: nowMs()));
-      final work = paths.fresh('teste'), clock = Stopwatch()..start(), d = _boot.device.using(gpu: g, threads: device.threads), (w, h) = real ? Grade.draft.size(Shape.wide) : (256, 256);
+      final work = paths.fresh('teste'), clock = Stopwatch()..start(), d = _boot.device.using(gpu: g, threads: device.threads);
+      final (w, h) = real ? Grade.draft.size(Shape.wide) : (256, 256);
       final list = await engine.frames(device: d, models: downloader.dir, work: work, out: Directory(_join(work.path, 'quadros')), model: model, prompt: 'A red apple on a wooden table, soft daylight, static camera.', width: w, height: h, count: real ? framesOf(2) : 9, seed: 7, quick: true, fast: fast, onProgress: (p) => _set(state.copy(progress: p)));
       final time = clock.elapsedMilliseconds / 1000;
       return (time, real ? const <int>[] : await montage.gray(d, list[list.length ~/ 2], work));
