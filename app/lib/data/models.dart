@@ -68,7 +68,7 @@ class ChatMessage {
       draft: r['draft'] == null ? null : Draft.fromJson(jsonDecode(r['draft'] as String) as Map<String, dynamic>), createdAt: r['created_at'] as int);
 }
 
-class Video {
+class Film {
   const Film({required this.id, required this.title, this.projectId = '', this.durationMs = 0, this.width = 0, this.height = 0, this.model = '', this.params = const Draft(), this.size = 0, this.tookS = 0, required this.createdAt});
   final String id, title, projectId, model;
   final int durationMs, width, height, size, tookS, createdAt;
