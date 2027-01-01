@@ -11,8 +11,11 @@ $m = "$(Split-Path $PSScriptRoot)\motores-windows"
 Get-ChildItem "$m\texto" -Filter 'llama-*-impl.dll' | Where-Object Name -ne 'llama-server-impl.dll' | Remove-Item  # ferramentas que o aplicativo não usa
 # FFmpeg em versão LGPL, sem partes proprietárias: junta os quadros, as cenas e a trilha.
 if (!(Test-Path "$m\video\ffmpeg.exe")) {
-  $f = 'ffmpeg-n8.0-latest-win64-lgpl-8.0'; curl.exe -fsSL --retry 3 -o "$env:TEMP\ff.zip" "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$f.zip"
-  if ($LASTEXITCODE) { throw 'FFmpeg não baixou' }
+  $PSNativeCommandUseErrorActionPreference = $false
+  foreach ($f in 'ffmpeg-n8.1-latest-win64-lgpl-8.1', 'ffmpeg-n9.1-latest-win64-lgpl-9.1', 'ffmpeg-master-latest-win64-lgpl') {
+    curl.exe -fsSL --retry 3 -o "$env:TEMP\ff.zip" "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$f.zip"; if (!$LASTEXITCODE) { break }
+  }
+  if ($LASTEXITCODE) { throw 'O FFmpeg não baixou' }; $PSNativeCommandUseErrorActionPreference = $true; "FFmpeg: $f"
   Expand-Archive -Force "$env:TEMP\ff.zip" "$env:TEMP\ff"; Copy-Item "$env:TEMP\ff\$f\bin\ffmpeg.exe" "$m\video"; Copy-Item "$env:TEMP\ff\$f\LICENSE.txt" "$m\video\FFmpeg-LICENSE.txt"
 }
 foreach ($e in Get-ChildItem $m -Recurse -Filter *.exe) {
