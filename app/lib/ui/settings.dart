@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -52,7 +54,7 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(settingsProvider), save = ref.read(settingsProvider.notifier), w = ref.watch(studioProvider), studio = ref.read(studioProvider.notifier), d = studio.device, gpus = studio.gpus, times = studio.tested, muted = TextStyle(color: context.colors.onSurfaceVariant, height: 1.45);
-    final mode = s['processing'] ?? 'auto', cores = ref.read(bootProvider).device.threads;
+    final mode = s['processing'] ?? 'auto', cores = max(ref.read(bootProvider).device.logical, 2);
     Widget part(String title, List<Widget> children) => Padding(padding: const EdgeInsets.only(bottom: 26), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: display(context, 20)), const SizedBox(height: 10), Panel(padding: const EdgeInsets.fromLTRB(20, 12, 20, 14), child: SizedBox(width: double.infinity, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children)))]));
     Widget option(String value, String title, String text) => RadioListTile<String>(key: Key('usar_$value'), contentPadding: EdgeInsets.zero, value: value, title: Text(title), subtitle: Text(text));
     String measured(String id) {
@@ -75,8 +77,8 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
         if (gpus == null) Text('Procurando placas de vídeo...', style: muted) else if (gpus.isEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text('Nenhuma placa de vídeo compatível com Vulkan respondeu. Se este computador tem uma, atualize o driver dela.', style: muted)),
         const SizedBox(height: 10),
         Row(children: [
-          Expanded(child: Text('Núcleos do processador em uso: ${d.threads} de $cores', style: const TextStyle(fontWeight: FontWeight.w600))),
-          SizedBox(width: 280, child: Slider(key: const Key('nucleos'), min: 1, max: cores.toDouble(), divisions: cores > 1 ? cores - 1 : 1, value: d.threads.clamp(1, cores).toDouble(), onChanged: cores < 2 ? null : (v) => save.set('threads', '${v.round()}'))),
+          Expanded(child: Text('Linhas do processador em uso: ${d.threads} de $cores', style: const TextStyle(fontWeight: FontWeight.w600))),
+          SizedBox(width: 280, child: Slider(key: const Key('nucleos'), min: 1, max: cores.toDouble(), divisions: cores - 1, value: d.threads.clamp(1, cores).toDouble(), onChanged: (v) => save.set('threads', '${v.round()}'))),
         ]), const SizedBox(height: 8),
         if (w.testing != null) ...[
           Text('Testando: ${w.testing}', style: const TextStyle(fontWeight: FontWeight.w600)), const SizedBox(height: 8),

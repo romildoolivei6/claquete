@@ -576,37 +576,45 @@ class Studio extends Notifier<Work> {
     final speeds = <String, double>{}, bad = <String>[];
     _stopped = false;
     engine.runner.reset();
-    // Devolve quantas vezes cada etapa demora em relação ao computador de referência, e a imagem para comparar.
-    Future<(double, List<int>)> run(Gpu? g, String label, {bool fast = false, bool real = false}) async {
+    Future<List<File>> run(Gpu? g, String label, {bool fast = false, bool probe = false}) {
       _set(state.copy(testing: () => label, progress: const Progress(0, 'Preparando'), startedAt: nowMs()));
-      final work = paths.fresh('teste'), clock = Stopwatch()..start(), d = _boot.device.using(gpu: g, threads: device.threads), count = real ? framesOf(2) : 9;
+      final work = paths.fresh('teste'), real = g != null && !probe;
       final (w, h) = real ? Grade.draft.size(Shape.wide) : (256, 256);
-      final list = await engine.frames(device: d, models: downloader.dir, work: work, out: Directory(_join(work.path, 'quadros')), model: model, prompt: 'A red apple on a wooden table, soft daylight, static camera.', width: w, height: h, count: count, seed: 7, quick: true, fast: fast, probe: true, onProgress: (p) => _set(state.copy(progress: p)));
-      final pace = engine.pace ?? clock.elapsedMilliseconds / 1000;
-      return (pace / referenceStep(model, w, h, count), real ? const <int>[] : await montage.gray(d, list[list.length ~/ 2], work));
+      return engine.frames(device: _boot.device.using(gpu: g, threads: device.threads), models: downloader.dir, work: work, out: Directory(_join(work.path, 'quadros')), model: model, prompt: 'A red apple on a wooden table, soft daylight, static camera.', width: w, height: h, count: real ? framesOf(2) : 9, seed: 7, quick: true, fast: fast, probe: probe, onProgress: (p) => _set(state.copy(progress: p)));
+    }
+
+    // A mesma imagem, em uma etapa só, para comparar.
+    Future<List<int>> picture(Gpu? g, String label, {bool fast = false}) async {
+      final list = await run(g, label, fast: fast, probe: true);
+      return montage.gray(_boot.device, list[list.length ~/ 2], Directory(_join(paths.cache, 'teste')));
+    }
+
+    // Quantas vezes cada etapa demora em relação ao computador de referência. A placa mede em um tamanho de verdade, em que mostra a velocidade dela.
+    Future<double> measure(Gpu? g, String label, {bool fast = false}) async {
+      await run(g, label, fast: fast);
+      final (w, h) = g != null ? Grade.draft.size(Shape.wide) : (256, 256);
+      return (engine.pace ?? 1) / referenceStep(model, w, h, g != null ? framesOf(2) : 9);
     }
 
     try {
       await text.stop();
-      final cpu = await run(null, 'Processador');
-      speeds['CPU'] = cpu.$1;
+      final truth = await picture(null, 'Processador');
+      speeds['CPU'] = await measure(null, 'Processador');
       for (final g in gpus ?? const <Gpu>[]) {
         if (_stopped) break;
         try {
-          final safe = await run(g, g.name);
-          if (similarity(cpu.$2, safe.$2) < 0.6) {
+          if (similarity(truth, await picture(g, g.name)) < 0.9) {
             bad.add(g.id);
             continue;
           }
           await _save.set('fast_${g.id}', '0');
-          // A imagem está certa: mede com um tamanho de verdade, em que a placa mostra a velocidade dela.
-          var best = speeds[g.id] = (await run(g, g.name, real: true)).$1;
+          final best = speeds[g.id] = await measure(g, g.name);
           // Com a aceleração extra: só fica ligada se a imagem continuar certa e for mais rápida.
-          final quick = await run(g, '${g.name}, modo rápido', fast: true);
-          if (similarity(cpu.$2, quick.$2) >= 0.6) {
-            final time = (await run(g, '${g.name}, modo rápido', fast: true, real: true)).$1;
+          final name = '${g.name}, modo rápido';
+          if (similarity(truth, await picture(g, name, fast: true)) >= 0.9) {
+            final time = await measure(g, name, fast: true);
             if (time < best) {
-              best = speeds[g.id] = time;
+              speeds[g.id] = time;
               await _save.set('fast_${g.id}', '1');
             }
           }

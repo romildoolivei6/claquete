@@ -23,7 +23,7 @@ jobs:
   motores:
     if: github.ref == 'refs/heads/main'
     concurrency: { group: "motores-${{ matrix.parte }}", cancel-in-progress: false }
-    strategy: { fail-fast: false, matrix: { parte: [video, texto] } }
+    strategy: { fail-fast: false, matrix: { parte: [video, texto, cpu] } }
     runs-on: windows-latest
     timeout-minutes: 170
     steps:
@@ -32,8 +32,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: motores-windows/${{ matrix.parte }}
-          key: motor-${{ matrix.parte }}-${{ hashFiles(format('scripts/compilar-{0}-windows.ps1', matrix.parte), matrix.parte == 'video' && 'scripts/video-commit.txt' || 'scripts/llama-commit.txt') }}
-      - if: steps.guardados.outputs.cache-hit != 'true'
+          key: motor-${{ matrix.parte }}-${{ hashFiles(format('scripts/compilar-{0}-windows.ps1', matrix.parte), matrix.parte == 'texto' && 'scripts/llama-commit.txt' || 'scripts/video-commit.txt') }}
+      - if: steps.guardados.outputs.cache-hit != 'true' && matrix.parte != 'cpu'
         shell: pwsh
         run: ./scripts/vulkan-windows.ps1
       - if: steps.guardados.outputs.cache-hit != 'true'
@@ -52,6 +52,8 @@ jobs:
         with: { path: motores-windows/video, key: "motor-video-${{ hashFiles('scripts/compilar-video-windows.ps1', 'scripts/video-commit.txt') }}", fail-on-cache-miss: true }
       - uses: actions/cache/restore@v4
         with: { path: motores-windows/texto, key: "motor-texto-${{ hashFiles('scripts/compilar-texto-windows.ps1', 'scripts/llama-commit.txt') }}", fail-on-cache-miss: true }
+      - uses: actions/cache/restore@v4
+        with: { path: motores-windows/cpu, key: "motor-cpu-${{ hashFiles('scripts/compilar-cpu-windows.ps1', 'scripts/video-commit.txt') }}", fail-on-cache-miss: true }
       - uses: ilammy/msvc-dev-cmd@v1
       - shell: pwsh
         run: ./scripts/preparar-motores.ps1
@@ -73,6 +75,8 @@ jobs:
         with: { path: motores-windows/video, key: "motor-video-${{ hashFiles('scripts/compilar-video-windows.ps1', 'scripts/video-commit.txt') }}", fail-on-cache-miss: true }
       - uses: actions/cache/restore@v4
         with: { path: motores-windows/texto, key: "motor-texto-${{ hashFiles('scripts/compilar-texto-windows.ps1', 'scripts/llama-commit.txt') }}", fail-on-cache-miss: true }
+      - uses: actions/cache/restore@v4
+        with: { path: motores-windows/cpu, key: "motor-cpu-${{ hashFiles('scripts/compilar-cpu-windows.ps1', 'scripts/video-commit.txt') }}", fail-on-cache-miss: true }
       - uses: ilammy/msvc-dev-cmd@v1
       - shell: pwsh
         run: ./scripts/preparar-motores.ps1

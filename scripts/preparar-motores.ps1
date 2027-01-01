@@ -9,6 +9,7 @@ $m = "$(Split-Path $PSScriptRoot)\motores-windows"
 </windowsSettings></application></assembly>
 '@ | Set-Content -Encoding utf8NoBOM "$env:TEMP\utf8.manifest"
 Get-ChildItem "$m\texto" -Filter 'llama-*-impl.dll' | Where-Object Name -ne 'llama-server-impl.dll' | Remove-Item  # ferramentas que o aplicativo não usa
+if (Test-Path "$m\cpu") { Copy-Item "$m\cpu\*.dll" "$m\video" -Force; Remove-Item -Recurse "$m\cpu" }  # variantes de processador feitas com o Clang
 # FFmpeg em versão LGPL, sem partes proprietárias: junta os quadros, as cenas e a trilha.
 if (!(Test-Path "$m\video\ffmpeg.exe")) {
   $PSNativeCommandUseErrorActionPreference = $false
