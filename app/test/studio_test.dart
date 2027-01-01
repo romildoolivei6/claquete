@@ -44,8 +44,8 @@ void main() {
     });
     test('a recomendação acompanha a placa e a memória', () {
       String? best(int vram, {int ram = 32000}) => device(ramMb: ram).using(gpu: Gpu('v', 'x', vram)).best(ModelKind.video)?.id;
-      expect((best(4096), best(8192), best(12288), best(8192, ram: 8000)), ('turbo-q4', 'fast-q6', 'fast-q8', 'turbo-q4'));
-      expect(device(ramMb: 7900).best(ModelKind.video)!.id, 'turbo-q4');
+      expect((best(4096), best(8192), best(12288), best(8192, ram: 8000)), ('fast-q6', 'fast-q6', 'fast-q8', 'fast-q6'));
+      expect(device(ramMb: 7900).best(ModelKind.video)!.id, 'fast-q6');
       expect(device(ramMb: 16000).best(ModelKind.video)!.id, 'fast-q6');
       expect(device(ramMb: 32000).best(ModelKind.video)!.id, 'fast-q6', reason: 'no processador, o maior só demora mais');
       expect(device(ramMb: 3900).best(ModelKind.video), isNull);

@@ -41,6 +41,8 @@ class Options extends ConsumerWidget {
   }
 }
 
+final _small = IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap);
+
 /// O roteiro antes de gerar: cenas que dá para mudar e os ajustes.
 class PlanCard extends ConsumerWidget {
   const PlanCard(this.d, {super.key, required this.projectId, required this.editable});
@@ -72,8 +74,8 @@ class PlanCard extends ConsumerWidget {
         SizedBox(width: 62, child: Padding(padding: const EdgeInsets.only(top: 1), child: Text('CENA ${i + 1}', style: display(context, 14, color: context.colors.primary)))),
         Expanded(child: SelectableText(s.text, style: const TextStyle(height: 1.45, fontSize: 15.5))),
         if (editable) ...[
-          IconButton(key: Key('cena_$i'), tooltip: 'Mudar a cena ${i + 1}', iconSize: 18, constraints: const BoxConstraints.tightFor(width: 34, height: 30), padding: EdgeInsets.zero, icon: const Icon(Icons.edit_outlined), onPressed: () => _edit(context, studio, i)),
-          if (d.scenes.length > 1) IconButton(tooltip: 'Tirar a cena ${i + 1}', iconSize: 18, constraints: const BoxConstraints.tightFor(width: 34, height: 30), padding: EdgeInsets.zero, icon: const Icon(Icons.delete_outline), onPressed: () => studio.editScenes(projectId, [for (final (k, x) in d.scenes.indexed) if (k != i) x])),
+          IconButton(key: Key('cena_$i'), tooltip: 'Mudar a cena ${i + 1}', iconSize: 18, style: _small, constraints: const BoxConstraints.tightFor(width: 34, height: 28), padding: EdgeInsets.zero, icon: const Icon(Icons.edit_outlined), onPressed: () => _edit(context, studio, i)),
+          if (d.scenes.length > 1) IconButton(tooltip: 'Tirar a cena ${i + 1}', iconSize: 18, style: _small, constraints: const BoxConstraints.tightFor(width: 34, height: 28), padding: EdgeInsets.zero, icon: const Icon(Icons.delete_outline), onPressed: () => studio.editScenes(projectId, [for (final (k, x) in d.scenes.indexed) if (k != i) x])),
         ] else const SizedBox(width: 6),
       ])),
       if (!editable) const SizedBox(height: 16) else ...[

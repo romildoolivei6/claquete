@@ -43,8 +43,6 @@ const quickDecoder = ModelFile('taew2_2.safetensors', 'Kijai/WanVideo_comfy', 22
 const _parts = [textReader, fineDecoder, quickDecoder];
 
 const aiModels = [
-  AiModel(id: 'turbo-q4', kind: ModelKind.video, name: 'Wan 2.2 Turbo Leve', about: 'O que menos pesa. Para computadores com pouca memória.', memoryMb: 5200, quality: 1, steps: 4, gpuMb: 3800,
-      files: [ModelFile('Wan2_2-TI2V-5B-Turbo-Q4_0.gguf', 'hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF', 3033897696, '8aa3a98c254bd02a9cc7e4f1db37720fe291cef8b0c32fb78e7a2391125d6b28'), ..._parts]),
   AiModel(id: 'fast-q6', kind: ModelKind.video, name: 'Wan 2.2 Rápido', about: 'Cria em 3 etapas, em vez de 30. O melhor equilíbrio entre tempo e imagem.', memoryMb: 6400, quality: 2, gpuMb: 5600,
       files: [ModelFile('FastWan2.2-TI2V-5B-q6_k.gguf', 'Green-Sky/FastWan2.2-TI2V-5B-FullAttn-GGUF', 4210247200, '416a87e30f2328dbefd7666ac90b395ead74f443748ff31c83483ac4ac6121cc'), ..._parts]),
   AiModel(id: 'fast-q8', kind: ModelKind.video, name: 'Wan 2.2 Rápido Alta', about: 'As mesmas 3 etapas, quase igual ao modelo original. Para placas com 10 GB ou mais.', memoryMb: 7600, quality: 3, gpuMb: 9800,

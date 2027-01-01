@@ -69,9 +69,11 @@ class _CalendarViewState extends ConsumerState<CalendarView> {
     return Row(children: [
       Expanded(child: Padding(padding: const EdgeInsets.fromLTRB(28, 22, 20, 20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Wrap(spacing: 6, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          IconButton(key: const Key('mes_antes'), tooltip: 'Mês anterior', icon: const Icon(Icons.chevron_left), onPressed: () => _go(_month.year, _month.month - 1)),
-          Text('${months[_month.month - 1]} de ${_month.year}', key: const Key('mes'), style: display(context, 26)),
-          IconButton(key: const Key('mes_depois'), tooltip: 'Próximo mês', icon: const Icon(Icons.chevron_right), onPressed: () => _go(_month.year, _month.month + 1)),
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(key: const Key('mes_antes'), tooltip: 'Mês anterior', icon: const Icon(Icons.chevron_left), onPressed: () => _go(_month.year, _month.month - 1)),
+            Flexible(child: Text('${months[_month.month - 1]} de ${_month.year}', key: const Key('mes'), maxLines: 1, overflow: TextOverflow.ellipsis, style: display(context, 26))),
+            IconButton(key: const Key('mes_depois'), tooltip: 'Próximo mês', icon: const Icon(Icons.chevron_right), onPressed: () => _go(_month.year, _month.month + 1)),
+          ]),
           const SizedBox(width: 8),
           Choice<int>(label: 'Mês', value: _month.month, options: {for (var i = 1; i <= 12; i++) i: months[i - 1]}, onChanged: (v) => _go(_month.year, v)),
           Choice<int>(label: 'Ano', value: _month.year, options: {for (var y = _today.year - 1; y <= _today.year + 5; y++) y: '$y', _month.year: '${_month.year}'}, onChanged: (v) => _go(v, _month.month)),
@@ -136,12 +138,12 @@ class _Cell extends StatelessWidget {
     return Semantics(label: dayName(d), button: true, selected: selected, child: Material(color: selected ? context.colors.primaryContainer : Colors.transparent, child: InkWell(onTap: onTap, child: Container(
       decoration: BoxDecoration(border: selected ? Border.all(color: context.colors.primary, width: 2) : Border(right: line, bottom: line)), padding: EdgeInsets.fromLTRB(7, 5, 5, selected ? 2 : 4),
       child: LayoutBuilder(builder: (context, box) {
-        final room = ((box.maxHeight - 26) / 20).floor().clamp(0, 6), list = [...plans]..sort((a, b) => a.minute - b.minute), show = list.length > room ? (room - 1).clamp(0, 6) : list.length;
+        final room = ((box.maxHeight - 26) / 20).floor().clamp(0, 6), list = [...plans]..sort((a, b) => a.minute - b.minute), show = list.length > room ? (room - 1).clamp(0, 6) : list.length, lines = show == 0 ? 1 : (room ~/ show).clamp(1, 3);
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Container(width: 24, height: 22, alignment: Alignment.center, decoration: today ? const BoxDecoration(color: amber, borderRadius: BorderRadius.all(Radius.circular(5))) : null, child: Text('${d.day}', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: today ? const Color(0xFF1D1503) : faded || past ? context.colors.onSurfaceVariant : null))),
           for (final p in list.take(show)) Builder(builder: (context) {
             final (icon, color) = _look(context, runs['${p.id} ${dayKey(d)}'], past);
-            return SizedBox(height: 20, child: Row(children: [Icon(icon, size: 13, color: color), const SizedBox(width: 4), Expanded(child: Text(p.theme, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5)))]));
+            return SizedBox(height: 20.0 * lines, child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Padding(padding: const EdgeInsets.only(top: 3), child: Icon(icon, size: 13, color: color)), const SizedBox(width: 4), Expanded(child: Text(p.theme, maxLines: lines, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, height: 1.3)))]));
           }),
           if (list.length > show) SizedBox(height: 18, child: Text(show == 0 ? '${list.length}' : 'mais ${list.length - show}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: context.colors.onSurfaceVariant))),
         ]);
