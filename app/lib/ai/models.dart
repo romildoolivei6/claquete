@@ -1,0 +1,174 @@
+/// Arquivos de modelo que o aplicativo baixa. Tamanho e código de verificação vêm do Hugging Face.
+class ModelFile {
+  const ModelFile(this.path, this.repo, this.size, this.sha256);
+  final String path, repo, sha256;
+  final int size;
+  String get name => path.split('/').last;
+  String get url => 'https://huggingface.co/$repo/resolve/main/$path';
+}
+
+enum ModelKind { video, text }
+
+class AiModel {
+  const AiModel({required this.id, required this.kind, required this.name, required this.about, required this.files, required this.memoryMb, required this.quality, this.slow = false, this.steps = 3, this.gpuMb = 0});
+  final String id, name, about;
+  final ModelKind kind;
+  final List<ModelFile> files;
+
+  /// Memória usada no pico, no processador.
+  final int memoryMb;
+
+  /// Ordem de qualidade dentro do tipo. Maior é melhor.
+  final int quality;
+
+  /// Lento demais para ser recomendado sozinho; fica para quem escolher.
+  final bool slow;
+
+  /// Etapas de criação para que o modelo foi treinado. Com mais de 10, é o modelo original, que calcula cada etapa duas vezes.
+  final int steps;
+
+  /// Memória de vídeo com que roda sem aperto.
+  final int gpuMb;
+
+  bool get studio => steps > 10;
+  int get passes => studio ? steps * 2 : steps;
+  int get size => files.fold(0, (n, f) => n + f.size);
+  ModelFile get main => files.first;
+}
+
+/// Partes comuns aos modelos de vídeo: entender o texto e transformar o resultado em imagem.
+const textReader = ModelFile('umt5-xxl-encoder-Q4_K_M.gguf', 'city96/umt5-xxl-encoder-gguf', 3655145312, '17cf97a5bbbc60a646d6105b832b6f657ce904a8a1ad970e4b59df0c67584a40');
+const fineDecoder = ModelFile('VAE/Wan2.2_VAE.safetensors', 'QuantStack/Wan2.2-TI2V-5B-GGUF', 1409400960, 'e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156');
+const quickDecoder = ModelFile('taew2_2.safetensors', 'Kijai/WanVideo_comfy', 22848080, '885f67667e7d8838340d0c9ce03dd3f2da73bc2b44e3eda6e41ec1d0f725f97e');
+const _parts = [textReader, fineDecoder, quickDecoder];
+
+const aiModels = [
+  AiModel(id: 'turbo-q4', kind: ModelKind.video, name: 'Wan 2.2 Turbo Leve', about: 'O que menos pesa. Para computadores com pouca memória.', memoryMb: 5200, quality: 1, steps: 4, gpuMb: 3800,
+      files: [ModelFile('Wan2_2-TI2V-5B-Turbo-Q4_0.gguf', 'hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF', 3033897696, '8aa3a98c254bd02a9cc7e4f1db37720fe291cef8b0c32fb78e7a2391125d6b28'), ..._parts]),
+  AiModel(id: 'fast-q6', kind: ModelKind.video, name: 'Wan 2.2 Rápido', about: 'Cria em 3 etapas, em vez de 30. O melhor equilíbrio entre tempo e imagem.', memoryMb: 6400, quality: 2, gpuMb: 5600,
+      files: [ModelFile('FastWan2.2-TI2V-5B-q6_k.gguf', 'Green-Sky/FastWan2.2-TI2V-5B-FullAttn-GGUF', 4210247200, '416a87e30f2328dbefd7666ac90b395ead74f443748ff31c83483ac4ac6121cc'), ..._parts]),
+  AiModel(id: 'fast-q8', kind: ModelKind.video, name: 'Wan 2.2 Rápido Alta', about: 'As mesmas 3 etapas, quase igual ao modelo original. Para placas com 10 GB ou mais.', memoryMb: 7600, quality: 3, gpuMb: 9800,
+      files: [ModelFile('FastWan2.2-TI2V-5B-q8_0.gguf', 'Green-Sky/FastWan2.2-TI2V-5B-FullAttn-GGUF', 5412844128, 'b62f50ff87c4dfa2910c6883d45015e05b709366581698b302e259e7f25c9208'), ..._parts]),
+  AiModel(id: 'wan-q4', kind: ModelKind.video, name: 'Wan 2.2 Estúdio', about: 'O modelo original, em 30 etapas. Segue melhor o pedido, mas leva cerca de 20 vezes mais tempo. Use com placa de vídeo.', memoryMb: 5600, quality: 4, slow: true, steps: 30, gpuMb: 5600,
+      files: [ModelFile('Wan2.2-TI2V-5B-Q4_K_M.gguf', 'QuantStack/Wan2.2-TI2V-5B-GGUF', 3433116000, '95b19697b7f98e65b0a543640e9ca7b4dfec32e2a6e3731e8e10708be52655e2'), ..._parts]),
+  AiModel(id: 'wan-q8', kind: ModelKind.video, name: 'Wan 2.2 Estúdio Alta', about: 'O modelo original em 30 etapas, na versão maior. Para placas fortes, com 10 GB ou mais.', memoryMb: 7600, quality: 5, slow: true, steps: 30, gpuMb: 9800,
+      files: [ModelFile('Wan2.2-TI2V-5B-Q8_0.gguf', 'QuantStack/Wan2.2-TI2V-5B-GGUF', 5400179040, '57bece983817ab2f957546683bb670f13be7d99022d45674840cd999a050ea8f'), ..._parts]),
+  AiModel(id: 'qwen-2b', kind: ModelKind.text, name: 'Qwen 3.5 2B', about: 'O mais leve, mas as ideias saem mais simples.', memoryMb: 1600, quality: 1, gpuMb: 1900,
+      files: [ModelFile('Qwen3.5-2B-Q4_0.gguf', 'unsloth/Qwen3.5-2B-GGUF', 1214873856, 'cd70221bebaee0503e0f6717e174250cd7825aa88438b3aabec9ad55731d9bb1')]),
+  AiModel(id: 'gemma-e2b', kind: ModelKind.text, name: 'Gemma 4 E2B', about: 'Escreve bem em português e é rápido.', memoryMb: 2200, quality: 2, gpuMb: 3300,
+      files: [ModelFile('gemma-4-E2B-it-Q4_0.gguf', 'unsloth/gemma-4-E2B-it-GGUF', 3041378400, '31d3a3c630d4e71a7416498c42660dd3805066948acaec76a47e1ffac7010132')]),
+  AiModel(id: 'gemma-e4b', kind: ModelKind.text, name: 'Gemma 4 E4B', about: 'Maior que o E2B, com ideias mais variadas.', memoryMb: 5300, quality: 3, gpuMb: 5300,
+      files: [ModelFile('gemma-4-E4B-it-Q4_0.gguf', 'unsloth/gemma-4-E4B-it-GGUF', 4836002944, '4a403d2e4d80281063e4f517b1c061ded8476b4011a4fc2ba7dbff707075547e')]),
+  AiModel(id: 'gemma-12b', kind: ModelKind.text, name: 'Gemma 4 12B', about: 'O que escreve melhor. Lento no processador.', memoryMb: 7900, quality: 4, slow: true, gpuMb: 7900,
+      files: [ModelFile('gemma-4-12b-it-Q4_0.gguf', 'unsloth/gemma-4-12b-it-GGUF', 6738475840, '7cef807d864aed1cbb9b93623df3724bb5d19a943fca01c56146dda78004233a')]),
+];
+
+AiModel? modelById(String? id) => aiModels.where((m) => m.id == id).firstOrNull;
+
+enum Fit { good, tight, no }
+
+final _integrated = RegExp(r'(intel(?!.*\barc\b)|radeon(\(tm\))? (vega|graphics|\d{3}m)|microsoft basic)', caseSensitive: false);
+
+/// Placa que o Windows informa, mesmo quando o driver não serve para o motor.
+class Card {
+  const Card(this.name, this.vramMb, this.driver);
+  final String name, driver;
+  final int vramMb;
+  bool get integrated => _integrated.hasMatch(name);
+}
+
+/// Placa de vídeo que o motor consegue usar.
+class Gpu {
+  const Gpu(this.id, this.name, this.vramMb);
+  final String id, name;
+  final int vramMb;
+
+  /// Vulkan emulado pelo processador: aparece na lista, mas é lento.
+  bool get software => RegExp('llvmpipe|lavapipe|swiftshader|basic render', caseSensitive: false).hasMatch(name);
+
+  /// Vídeo embutido no processador, que divide a memória com ele.
+  bool get integrated => _integrated.hasMatch(name);
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'vram': vramMb};
+  factory Gpu.fromJson(Map<String, dynamic> j) => Gpu(j['id'] as String, j['name'] as String, j['vram'] as int);
+
+  /// Lê a resposta do motor, como "  Vulkan0: NVIDIA GeForce RTX 3060 (12288 MiB, 11500 MiB free)".
+  static List<Gpu> parse(String text) => [
+        for (final m in RegExp(r'^\s*(Vulkan\d+|CUDA\d+): (.+?) \((\d+) MiB', multiLine: true).allMatches(text)) Gpu(m.group(1)!, m.group(2)!.trim(), int.parse(m.group(3)!)),
+      ];
+}
+
+/// O que o aplicativo lê do computador para escolher os modelos.
+class Device {
+  const Device({required this.name, required this.ramMb, required this.freeMb, required this.threads, required this.libDir, this.cpu = '', this.gpu, this.cores = 0, this.logical = 0, this.ramFreeMb = 0, this.system = '', this.features = '', this.cards = const []});
+  final String name, libDir, cpu, system;
+
+  /// Instruções do processador que aceleram a conta, como "AVX2, AVX-512".
+  final String features;
+  final int ramMb, ramFreeMb, freeMb, cores, logical;
+
+  /// Núcleos usados no cálculo.
+  final int threads;
+  final List<Card> cards;
+
+  /// Placa de vídeo em uso. Nulo: processador.
+  final Gpu? gpu;
+
+  factory Device.fromWindows(Map<String, dynamic> m, String libDir) => Device(
+      name: m['name'] as String, cpu: (m['cpu'] as String).replaceAll(RegExp(r'\((R|TM)\)|\s+(CPU )?@.*$'), '').replaceAll(RegExp(r'\s+'), ' ').trim(), system: m['system'] as String, features: m['features'] as String,
+      ramMb: m['ramMb'] as int, ramFreeMb: m['ramFreeMb'] as int, freeMb: m['freeMb'] as int, threads: (m['fast'] as int).clamp(2, 64), cores: m['cores'] as int, logical: m['logical'] as int, libDir: libDir,
+      cards: [for (final c in m['cards'] as List) Card((c as Map)['name'] as String, c['vramMb'] as int, c['driver'] as String)]);
+
+  Device using({Gpu? gpu, int? threads}) => Device(name: name, cpu: cpu, ramMb: ramMb, ramFreeMb: ramFreeMb, freeMb: freeMb, threads: threads ?? this.threads, libDir: libDir, gpu: gpu, cores: cores, logical: logical, system: system, features: features, cards: cards);
+
+  /// "8 GB" como o fabricante anuncia: o sistema informa um pouco menos.
+  int get ramGb {
+    const sizes = [2, 3, 4, 6, 8, 12, 16, 18, 24, 32, 48, 64, 96, 128];
+    return sizes.firstWhere((g) => ramMb <= g * 1024, orElse: () => ramMb ~/ 1024);
+  }
+
+  Fit fit(AiModel m) {
+    Fit within(int need, int have, double good, double tight) => need <= have * good ? Fit.good : need <= have * tight ? Fit.tight : Fit.no;
+    final byRam = within(m.memoryMb, ramMb, 0.60, 0.85);
+    if (gpu == null) return byRam;
+    // O que não cabe na placa fica na memória do computador: roda, só que mais devagar.
+    final byGpu = within(m.gpuMb, gpu!.vramMb, 1, m.kind == ModelKind.video ? 2 : 1.1);
+    return m.kind == ModelKind.text ? (byRam.index < byGpu.index ? byRam : byGpu) : (byRam.index > byGpu.index ? byRam : byGpu);
+  }
+
+  /// O melhor que roda com folga; se nenhum tem folga, o mais leve que ainda cabe.
+  AiModel? best(ModelKind kind) {
+    final list = aiModels.where((m) => m.kind == kind && !m.studio && (!m.slow || gpu != null) && (gpu != null || m.id != 'fast-q8')).toList()..sort((a, b) => b.quality - a.quality);
+    return list.where((m) => fit(m) == Fit.good).firstOrNull ?? list.reversed.where((m) => fit(m) == Fit.tight).firstOrNull;
+  }
+}
+
+/// Formatos da imagem.
+enum Shape {
+  wide('Deitado 16:9', 'YouTube e TV'), tall('Em pé 9:16', 'Reels, Shorts e TikTok'), square('Quadrado 1:1', 'Feed');
+  const Shape(this.label, this.use);
+  final String label, use;
+  static Shape of(String? s) => values.where((x) => x.name == s).firstOrNull ?? wide;
+}
+
+/// Tamanhos da imagem. O modelo pede múltiplos de 32.
+enum Grade {
+  draft('Rascunho', 512, 288, 384), standard('Padrão', 832, 480, 640), high('Alta', 1280, 704, 960);
+  const Grade(this.label, this._long, this._short, this._square);
+  final String label;
+  final int _long, _short, _square;
+  (int, int) size(Shape s) => switch (s) { Shape.wide => (_long, _short), Shape.tall => (_short, _long), Shape.square => (_square, _square) };
+  static Grade? of(String? s) => values.where((x) => x.name == s).firstOrNull;
+}
+
+const fps = 24;
+
+/// Quadros de uma cena: o modelo trabalha com 4n + 1.
+int framesOf(int seconds) => seconds * fps + 1;
+
+/// Segundos de uma cena no computador de referência: 4 núcleos de servidor, sem placa de vídeo, modelo Rápido.
+double referenceSeconds(AiModel m, Grade g, Shape s, int seconds) {
+  final (w, h) = g.size(s), frames = framesOf(seconds), tokens = (w ~/ 32) * (h ~/ 32) * ((frames - 1) ~/ 4 + 1);
+  final pass = (tokens * 10 + tokens * tokens * 3.7e-4) / 190;
+  return 35 + pass * m.passes + w * h * frames / 1e6 * (g == Grade.draft ? 3.2 : 16);
+}

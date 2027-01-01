@@ -1,0 +1,45 @@
+name: claquete
+description: Vídeos com inteligência artificial, direto no computador.
+publish_to: none
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.12.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.8.0
+  flutter_localizations:
+    sdk: flutter
+  crypto: ^3.0.6
+  flutter_riverpod: ^3.3.0
+  media_kit: any
+  media_kit_video: any
+  media_kit_libs_windows_video: any
+  package_info_plus: any
+  sqflite_common_ffi: ^2.3.5
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: any
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/fonts/OFL-Barlow.txt
+    - assets/licencas/motores.txt
+  fonts:
+    - family: BarlowCondensed
+      fonts:
+        - { asset: assets/fonts/BarlowCondensed-600.ttf, weight: 600 }
+        - { asset: assets/fonts/BarlowCondensed-700.ttf, weight: 700 }
+    - family: Barlow
+      fonts:
+        - { asset: assets/fonts/Barlow-400.ttf, weight: 400 }
+        - { asset: assets/fonts/Barlow-500.ttf, weight: 500 }
+        - { asset: assets/fonts/Barlow-600.ttf, weight: 600 }
+        - { asset: assets/fonts/Barlow-700.ttf, weight: 700 }
