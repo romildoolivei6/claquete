@@ -1,0 +1,24 @@
+name: Lab
+on: { push: { branches: [lab] } }
+permissions: { contents: read }
+jobs:
+  arquivos:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: python
+        run: |
+          import json,urllib.request as u,re
+          def get(x):
+              try: return json.load(u.urlopen(u.Request(x,headers={'User-Agent':'claquete'}),timeout=60))
+              except Exception as e: return {'erro':str(e)}
+          R={'leejet/MiniMax-H3-GGUF':'','Comfy-Org/MiniMax-H3':'','PrunaAI/P-H3-Image-Comfy':'text_enc','PrunaAI/P-H3-Image':'text_conn','NicoLab28/ClipProj-MiniMax-H3':'','VideoRebirthAI/hyperflow-h3-flash':'','Comfy-Org/SeedVR2':'','Comfy-Org/RelayVSR':'x2',
+             'leejet/FLUX.2-klein-4B-GGUF':'','Comfy-Org/flux2-klein-4B':'','unsloth/Qwen3-4B-GGUF':'Q4','black-forest-labs/FLUX.2-small-decoder':'','ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF':'','jorge-menjivar/Qwen3-TTS-12Hz-1.7B-VoiceDesign-GGUF':'','tarruda/qwen3-tts-gguf':'','QuantStack/Wan2.2-S2V-14B-GGUF':'Q4','unsloth/Qwen3-VL-4B-Instruct-GGUF':'Q4|mmproj','Qwen/Qwen3-VL-4B-Instruct-GGUF':'','madebyollin/taef2':'','ggml-org/whisper-large-v3-turbo-GGUF':''}
+          for r,f in R.items():
+              m=get(f'https://huggingface.co/api/models/{r}')
+              print('\n##',r,m.get('erro') or '',m.get('sha'),'lic=',(m.get('cardData') or {}).get('license'),(m.get('cardData') or {}).get('license_name'),'gated=',m.get('gated'),'dl=',m.get('downloads'))
+              t=get(f'https://huggingface.co/api/models/{r}/tree/main?recursive=true')
+              if isinstance(t,list):
+                  for x in t:
+                      if x.get('lfs') and re.search(f,x['path']): print('  ',x['path'],x['size'],x['lfs']['oid'])
+          s=get('https://huggingface.co/api/models?search=hyperflow-h3&limit=30'); print([ (x['id'],x['downloads']) for x in s] if isinstance(s,list) else s)
+          s=get('https://huggingface.co/api/models?search=minimax-h3&sort=downloads&direction=-1&limit=60'); print([ (x['id'],x['downloads']) for x in s] if isinstance(s,list) else s)
