@@ -73,13 +73,9 @@ void main() {
         expect(understand(no, hasDraft: true).approved, isFalse, reason: no);
       }
     });
-    test('a duração pedida usa os segundos de cada cena deste computador', () async {
-      final (c, s) = await start(settings: const {'ready': '1', 'last_seconds': '3'});
-      await s.send('um vídeo de 12 segundos sobre o mar');
-      expect(File('${engines.path}/resposta.txt').existsSync(), isTrue);
+    test('a duração pedida vira a quantidade de cenas', () {
       expect(understand('um vídeo de 12 segundos sobre o mar', sceneSeconds: 3).scenes, 4);
-      await s.send('um vídeo de 3 minutos sobre o mar');
-      expect((await s.db.messages(c.read(openProjectProvider)!)).last.content, contains('12 cenas'));
+      expect(understand('um episódio de 20 minutos sobre o mar', sceneSeconds: typicalScene).scenes, 150);
     });
     test('filtro não confunde futebol nem bebê com nudez', () {
       expect(refuses('uma pelada de futebol na rua'), isFalse);
@@ -173,14 +169,14 @@ void main() {
       expect(Look.read(video((f) => 90)).trouble, contains('parada'));
       expect(Look.read(video((f) => 100 + (f % 6 < 3 ? f % 6 : 6 - f % 6) * 16)).trouble, contains('piscam'), reason: 'brilho que sobe e desce várias vezes por segundo');
     });
-    test('falta de memória na placa: tenta pelo caminho leve antes de desistir', () async {
-      final (c, s) = await start(gpus: rtx, video: r'echo "$*" > /dev/null; grep -q -- "--taesd" <(tail -1 "$(dirname "$0")/../pedidos.txt") || { echo "ErrorOutOfDeviceMemory" >&2; exit 1; }', settings: {'ready': '1', 'tested': jsonEncode({'CPU': 1, 'Vulkan0': 0.01})});
+    test('falta de memória na placa: tenta com menos memória, sem baixar a qualidade', () async {
+      final (c, s) = await start(gpus: rtx, video: r'echo "$*" > /dev/null; grep -q -- "--max-vram" <(tail -1 "$(dirname "$0")/../pedidos.txt") || { echo "ErrorOutOfDeviceMemory" >&2; exit 1; }', settings: {'ready': '1', 'tested': jsonEncode({'CPU': 1, 'Vulkan0': 0.01})});
       await s.refreshGpus();
       await c.read(settingsProvider.notifier).set('tested', jsonEncode({'CPU': 1, 'Vulkan0': 0.01}));
       final id = await s.db.createProject('x'), v = await s.generate(id, plan.withFields({'grade': 'standard'}));
       expect(v, isNotNull);
       expect(calls().first, contains('--vae '));
-      expect(calls()[1], contains('--taesd'));
+      expect(calls()[1], allOf(contains('--max-vram'), contains('--vae ')), reason: 'menos memória, mesma qualidade');
     });
     test('motor mudo por tempo demais é encerrado', () async {
       final clock = Stopwatch()..start();
@@ -302,7 +298,7 @@ void main() {
       final r = (await db.runs()).single;
       expect((r.status, r.attempts, (await db.plans()).single.theme), ('retry', 1, 'tema'));
       await db.db.close();
-      expect(dir.listSync().map((f) => f.uri.pathSegments.last), containsAll(['claquete-antes-da-versao-2.db', 'claquete-copia.db']));
+      expect(dir.listSync().map((f) => f.uri.pathSegments.last), containsAll(['claquete-antes-da-versao-3.db', 'claquete-copia.db']));
       dir.deleteSync(recursive: true);
     });
     test('placas embutidas pelo nome', () {

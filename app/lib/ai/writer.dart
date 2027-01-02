@@ -162,7 +162,7 @@ Regras:
     ];
 
 List<Map<String, String>> stepsMessages(String plan, int part, int count, {List<String> before = const []}) => [
-      {'role': 'system', 'content': """Você divide uma parte de um episódio em cenas curtas. Responda só com uma lista numerada de $count cenas, uma por linha, cada uma com até 25 palavras: onde é, quem está e o que acontece. As cenas seguem a ordem da história e nenhuma repete outra."""},
+      {'role': 'system', 'content': 'Você divide uma parte de um episódio em cenas curtas. Responda só com uma lista numerada de $count cenas, uma por linha, cada uma com até 25 palavras: onde é, quem está e o que acontece. As cenas seguem a ordem da história e nenhuma repete outra.'},
       {'role': 'user', 'content': 'Plano do episódio:\n$plan\n${before.isEmpty ? '' : '\nA última cena da parte anterior foi: ${before.last}\n'}\nDivida a Parte $part em $count cenas.'},
     ];
 

@@ -80,6 +80,9 @@ Directory fakeEngines({String video = '', String? answer, String gpus = '', Stri
   }
 
   script('video/sd-cli', '''#!/bin/bash
+# Sem -M é uma imagem parada; com --audio-vae, imagem e som juntos.
+if [[ " \$* " != *" -M "* ]]; then echo "\$@" >> "${d.path}/imagens.txt"; cat imagem.txt >> "${d.path}/pedidos-imagem.txt"; echo >> "${d.path}/pedidos-imagem.txt"; while [ \$# -gt 1 ]; do shift; done; echo "  |==>  | 1/4 - 2.10s/it" >&2; head -c 2000 /dev/zero | tr '\\0' i > "\$1"; exit 0; fi
+if [[ " \$* " == *" --audio-vae "* ]]; then echo "\$@" >> "${d.path}/juntos.txt"; cat plano.txt >> "${d.path}/pedidos-juntos.txt"; while [ \$# -gt 1 ]; do [ "\$1" = --video-frames ] && q=\$2; shift; done; { echo "quadros=\$q tam=1344x768 som=1"; head -c 12000 /dev/zero | tr '\\0' v; } > "\$1"; exit 0; fi
 echo "\$@" >> "${d.path}/pedidos.txt"; cat cena.txt >> "${d.path}/prompts.txt"; echo >> "${d.path}/prompts.txt"; env | grep COOPMAT >> "${d.path}/ambiente.txt"
 while [ \$# -gt 0 ]; do case "\$1" in -o) out="\$2";; --steps) n="\$2";; --video-frames) q="\$2";; --backend) b="\$2";; --preview-path) p="\$2";; -W) w="\$2";; -H) h="\$2";; esac; shift; done
 echo "[INFO ] encode_prompt completed in 2.00 s" >&2
@@ -108,6 +111,14 @@ elif "rawvideo" in a:
     open(out, "wb").write(b"".join(bytes([cor(f)]) * 3072 for f in range(n)))
     print("  Stream #0:0: Video: h264 (High), yuv420p, " + marca(t, "tam", "832x480") + ", 24 fps", file=sys.stderr)
     if "som=1" in t: print("  Stream #0:1: Audio: aac (LC), 48000 Hz, stereo", file=sys.stderr)
+elif "pcm_s16le" in a:
+    import array, struct
+    m = re.search(r"end=([\\d.]+)", todo); seg = float(m.group(1)) if m else 2; taxa = int(depois("-ar")); canais = int(depois("-ac")); mudo = "mudo" in ler(entrada)
+    dados = array.array("h", [0 if mudo else (4000 if i % 40 < 20 else -4000) for i in range(int(seg * taxa) * canais)]).tobytes()
+    open(out, "wb").write(b"RIFF" + struct.pack("<I", 36 + len(dados)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, canais, taxa, taxa * canais * 2, canais * 2, 16) + b"data" + struct.pack("<I", len(dados)) + dados)
+elif "zoompan" in todo or "tpad" in todo or "subtitles=" in todo:
+    t = ler(entrada); v = re.search(r"s=(\\d+)x(\\d+)", todo) or re.search(r"crop=(\\d+):(\\d+)", todo)
+    open(out, "w").write("quadros=" + (depois("-frames:v") if "-frames:v" in a else marca(t, "quadros", "48")) + " tam=" + ("x".join(v.groups()) if v else marca(t, "tam", "0x0")) + (" legenda" if "subtitles=" in todo else ""))
 elif "-start_number" in a:
     t = ler(entrada.replace("%04d", "%04d" % int(depois("-start_number")))); v = re.search("scale=(\\\\d+):(\\\\d+):flags", todo)
     open(out, "w").write("quadros=" + depois("-frames:v") + " tam=" + ("x".join(v.groups()) if v else marca(t, "tam", "0x0")) + " " + re.sub("tam=\\\\S+", "", t))
@@ -123,6 +134,19 @@ if "--list-devices" in sys.argv:
     print("""Available devices:\n$gpus""")
     sys.exit()
 porta = int(sys.argv[sys.argv.index("--port") + 1])
+def etapas(m):
+    import re
+    regra, pedido = m[0]["content"], m[-1]["content"]
+    if "You describe a fictional character" in regra: return "Look: A 45-year-old man with a grey beard and a black coat.\\nVoice: Male, 45, deep and calm."
+    if "planeja episódios" in regra:
+        partes = len(re.findall(r"^Parte \\d+:", regra, re.M))
+        return "Título: A Casa do Rio\\nPersonagem: Vantor | 45 anos, barba grisalha, casaco preto | grave e calma\\nPersonagem: Marina | 28 anos, cabelo cacheado, capa amarela | clara e firme\\n" + "\\n".join("Parte %d: Acontece a parte %d da história." % (i + 1, i + 1) for i in range(partes))
+    if "divide uma parte" in regra:
+        n = int(re.search(r"lista numerada de (\\d+) cenas", regra).group(1)); return "\\n".join("%d. Marina encontra a pista %d na casa." % (i + 1, i + 1) for i in range(n))
+    if "episódio já planejado" in regra:
+        nums = [int(x) for x in re.findall(r"^(\\d+)\\. ", pedido.split("Escreva")[-1], re.M)]
+        return "\\n".join("Cena %d: Marina encontra a pista %d.\\nPrompt %d: Cinematic live-action film, Marina finds clue number %d in an old wooden house at night, slow push in.\\nFala: Marina (tensa): Achei a pista número %d.\\nFala: Vantor: Não toque nisso." % (n, n, n, n, n) for n in nums)
+    return ""
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self): self.send_response(200); self.end_headers(); self.wfile.write(b"{}")
@@ -135,8 +159,14 @@ class H(http.server.BaseHTTPRequestHandler):
         else: corpo = self.rfile.read(int(self.headers["content-length"]))
         certo = self.headers["authorization"] == "Bearer " + os.environ["LLAMA_API_KEY"]
         self.send_response(200 if certo else 401); self.end_headers()
+        if self.path == "/tts":
+            import array, struct
+            j = json.loads(corpo); open("${d.path}/vozes.txt", "a", encoding="utf-8").write(json.dumps({k: (v if k != "speaker_ref_b64" else len(v)) for k, v in j.items()}, ensure_ascii=False) + "\\n")
+            letras = len(j["input"].split("<|/voice|>")[-1]); n = int(24000 * max(1, letras / 14)); q = 2400
+            d = array.array("h", [0] * q + [6000 if i % 200 < 100 else -6000 for i in range(n)] + [0] * q * 3).tobytes()
+            self.wfile.write(b"RIFF" + struct.pack("<I", 36 + len(d)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, 24000, 48000, 2, 16) + b"data" + struct.pack("<I", len(d)) + d); return
         pedido = json.loads(corpo)["messages"][0]["content"]
-        resposta = "A fluffy gray cat sleeps on a red sofa while soft morning light moves across the room, static camera." if "prompts for a video model" in pedido else "1. A vida das abelhas\\n2. Como nasce um arco-íris\\n3. O fundo do mar\\n4. Um dia no deserto" if "temas" in pedido else open("${text.path}", encoding="utf-8").read()
+        resposta = "A fluffy gray cat sleeps on a red sofa while soft morning light moves across the room, static camera." if "prompts for a video model" in pedido else "1. A vida das abelhas\\n2. Como nasce um arco-íris\\n3. O fundo do mar\\n4. Um dia no deserto" if "Você sugere temas" in pedido else etapas(json.loads(corpo)["messages"]) or open("${text.path}", encoding="utf-8").read()
         if certo:
             for p in resposta.split(" "):
                 self.wfile.write(("data: " + json.dumps({"choices": [{"delta": {"content": p + " "}}]}) + "\\n\\n").encode()); self.wfile.flush()
