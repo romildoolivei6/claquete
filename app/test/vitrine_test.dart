@@ -61,7 +61,7 @@ void main() {
 
   final now = DateTime.now(), today = DateTime(now.year, now.month, now.day);
   DateTime plus(int n) => DateTime(today.year, today.month, today.day + n);
-  Future<Film> film(Boot b, String title, List<String> scenes, {String project = '', Draft d = hero, int w = 512, int h = 288, int took = 1500, int daysAgo = 0}) async {
+  Future<Film> film(Boot b, String title, List<String> scenes, {String project = '', Draft d = hero, int w = 512, int h = 288, int took = 620, int daysAgo = 0}) async {
     final v = Film(id: newId(), title: title, projectId: project, durationMs: d.totalSeconds * 1000, width: w, height: h, model: 'Wan 2.2 Rápido', params: d.withFields({'title': title}), size: d.totalSeconds * 810000, tookS: took, createdAt: nowMs() - daysAgo * 86400000);
     b.paths.folder(v.id).createSync(recursive: true);
     File(b.paths.cover(v.id)).writeAsBytesSync(pic(scenes.first));
@@ -95,16 +95,16 @@ void main() {
         await b.db.addMessage(id, 'task', '', taskId: 'agora');
       }
       if (tall) {
-        final boat = hero.withFields({'shape': 'tall', 'style': 'Aquarela'}).withScenes(const [Scene('Um barquinho de papel desce a rua na chuva.', 'x')]);
-        final v = await film(b, 'Barco de papel', ['barco-de-papel'], project: id, d: boat, w: 378, h: 672, took: 900);
-        await b.db.addMessage(id, 'user', 'Um barquinho de papel na chuva, em aquarela, em pé, 1 cena');
+        final boat = hero.withFields({'shape': 'tall', 'style': 'Aquarela'}).withScenes(const [Scene('Um barquinho de papel branco flutua em uma poça azul.', 'x')]);
+        final v = await film(b, 'Barco de papel', ['barco-de-papel'], project: id, d: boat, w: 378, h: 672, took: 300);
+        await b.db.addMessage(id, 'user', 'Um barquinho de papel em uma poça azul, em aquarela, em pé, 1 cena');
         await b.db.saveTask(GenTask(id: v.id, projectId: id, status: 'completed', request: boat, createdAt: 1));
         await b.db.addMessage(id, 'task', '', taskId: v.id);
       }
       if (library) {
         for (final (i, x) in [('Semente', 'semente'), ('Floresta ao amanhecer', 'floresta'), ('Rua à noite', 'rua-a-noite'), ('O farol', 'formato-deitado'), ('A vida das abelhas', 'abelhas'), ('Café na chuva', 'cafe-na-chuva')].indexed) {
           await b.db.createProject(x.$1);
-          await film(b, x.$1, [x.$2, x.$2], daysAgo: 7 - i, d: hero.withScenes(hero.scenes.take(2).toList()), took: 1000 + i * 90);
+          await film(b, x.$1, [x.$2, x.$2], daysAgo: 7 - i, d: hero.withScenes(hero.scenes.take(2).toList()), took: 400 + i * 15);
         }
         if (!tall) await film(b, 'Barco de papel', ['barco-de-papel'], d: hero.withFields({'shape': 'tall'}), w: 378, h: 672, daysAgo: 1);
       }
@@ -168,7 +168,10 @@ void main() {
   });
   photo('cq-pronto', (t) => open(t, done: true));
   photo('cq-pronto-escuro', (t) => open(t, theme: 'dark', done: true));
-  photo('cq-conversa-escura', (t) => open(t, theme: 'dark', tall: true, library: true));
+  photo('cq-conversa-escura', (t) async {
+    await open(t, theme: 'dark', tall: true, library: true);
+    await t.drag(find.byType(ListView).last, const Offset(0, 250));
+  });
   photo('cq-refazer', (t) async {
     await open(t, done: true);
     await t.tap(find.byKey(const Key('refazer')));
