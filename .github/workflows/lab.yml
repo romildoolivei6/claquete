@@ -2,9 +2,19 @@ name: Lab voz
 on: { push: { branches: [labvoz] } }
 permissions: { contents: write }
 jobs:
-  voz:
+  motor:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - id: c
+        uses: actions/cache@v4
+        with: { path: /tmp/ll.tgz, key: "lab-ll-${{ hashFiles('lab/compilar-voz.sh','lab/llama.txt','lab/voz.patch') }}" }
+      - if: steps.c.outputs.cache-hit != 'true'
+        run: sudo apt-get install -qq ninja-build >/dev/null; bash lab/compilar-voz.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: ll, path: /tmp/ll.tgz, retention-days: 3 }
+  converter:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - shell: python
@@ -13,12 +23,47 @@ jobs:
           def get(x):
               try: return json.load(u.urlopen(u.Request(x,headers={'User-Agent':'claquete'}),timeout=60))
               except Exception as e: return []
-          seen={}
-          for q in ['search=pt-br+tts','search=ptbr+tts','search=brazilian+tts','search=qwen3-tts+pt','search=qwen3-tts+brasil','search=fala+pb','search=fala-ptbr','search=voxcpm+pt','search=chatterbox+pt','search=chatterbox+brazil','search=kokoro+pt-br','search=pocket-tts+pt','search=sotaque','pipeline_tag=text-to-speech&language=pt&sort=downloads&direction=-1','other=pt-br&pipeline_tag=text-to-speech','filter=text-to-speech,pt&sort=likes&direction=-1']:
-              for m in get('https://huggingface.co/api/models?limit=60&'+q): seen[m['id']]=m
-          for i,m in sorted(seen.items(),key=lambda x:-x[1].get('downloads',0)):
-              t=' '.join(m.get('tags',[])); 
-              if m.get('pipeline_tag') in('text-to-speech',None,'text-to-audio'): print('HF',i,m.get('downloads'),m.get('likes'),[x for x in m.get('tags',[]) if x.startswith('license') or x in('pt','pt-br','pt-BR','gguf') or 'base_model:' in x][:7])
+          for r in ['ResembleAI/Chatterbox-Multilingual-pt-br','vando2999/editorbr-chatterbox-ptbr','ResembleAI/chatterbox']+[m['id'] for m in get('https://huggingface.co/api/models?limit=40&search=chatterbox+gguf')]+[m['id'] for m in get('https://huggingface.co/api/models?limit=20&search=chatterbox&author=ggml-org')]:
+              t=get(f'https://huggingface.co/api/models/{r}/tree/main?recursive=true')
+              print('\nREPO',r)
+              for x in t if isinstance(t,list) else []:
+                  if x.get('size',0)>1000 and not x['path'].endswith(('.png','.md','.wav')): print('  ',x['path'],x['size'],(x.get('lfs') or {}).get('oid',''))
       - run: |
-          pip install -q transformers torch --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple 2>&1 | tail -1
-          git clone -q --depth 1 -b lab-saida https://github.com/${{ github.repository }} /tmp/am; python lab/sotaque.py /tmp/am
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu 2>&1 | tail -1; pip install -q safetensors transformers sentencepiece protobuf numpy tokenizers 2>&1 | tail -1
+          git init -q /tmp/ll; git -C /tmp/ll fetch -q --depth 1 https://github.com/ggml-org/llama.cpp $(cat lab/llama.txt); git -C /tmp/ll checkout -q FETCH_HEAD; pip install -q /tmp/ll/gguf-py 2>&1 | tail -1
+          mkdir -p /tmp/cb /tmp/out; d() { curl -sSfL --retry 3 -o /tmp/cb/$2 https://huggingface.co/$1; }
+          d ResembleAI/Chatterbox-Multilingual-pt-br/resolve/main/t3_pt_br.safetensors t3_mtl23ls_v3.safetensors
+          for f in s3gen_v3.safetensors ve.safetensors conds.pt mtl_tokenizer.json grapheme_mtl_merged_expanded_v1.json; do d ResembleAI/chatterbox/resolve/main/$f $f || echo "sem $f"; done; d ResembleAI/Chatterbox-Multilingual-pt-br/resolve/main/grapheme_mtl_merged_expanded_v1.json pt_grapheme.json || true
+          ls -la /tmp/cb; cd /tmp/ll
+          python convert_hf_to_gguf.py /tmp/cb --outtype f16 --outfile /tmp/out/chatterbox-ptbr-f16.gguf 2>&1 | tail -25
+          python convert_hf_to_gguf.py /tmp/cb --mmproj --outtype f16 --outfile /tmp/out/mmproj-chatterbox-f16.gguf 2>&1 | tail -12
+          ls -la /tmp/out; sha256sum /tmp/out/*
+      - uses: actions/upload-artifact@v4
+        with: { name: cb, path: /tmp/out, retention-days: 5, compression-level: 0 }
+  testar:
+    needs: [motor, converter]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: ll, path: /tmp }
+      - uses: actions/download-artifact@v4
+        with: { name: cb, path: /tmp/out }
+      - run: |
+          tar xzf /tmp/ll.tgz -C /tmp; git clone -q --depth 1 -b lab-saida https://github.com/${{ github.repository }} /tmp/am; mkdir -p /tmp/saida
+          pip install -q transformers torch faster-whisper resemblyzer "setuptools<80" --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple 2>&1 | tail -1
+          /tmp/ll/llama-quantize /tmp/out/chatterbox-ptbr-f16.gguf /tmp/out/q8.gguf Q8_0 2>&1 | tail -3; ls -la /tmp/out
+          f() { n=$1; r=$2; m=$3; shift 3; /usr/bin/time -f "$n %e s %M KB" /tmp/ll/llama-tts -m /tmp/out/$m -mm /tmp/out/mmproj-chatterbox-f16.gguf --tts-lang pt ${r:+--tts-speaker-file /tmp/am/$r} -p "$1" --seed 7 -t 4 --device none --output /tmp/saida/$n.wav > /tmp/$n.log 2>&1 || tail -15 /tmp/$n.log; tail -1 /tmp/$n.log; }
+          f padrao "" q8.gguf "Era vinte e três de agosto, e às nove e quarenta e cinco da noite o telefone tocou pela última vez."
+          f marina1 marina_criada1.wav q8.gguf "Solta a chave agora, ou eu chamo a polícia!"
+          f marina2 marina_criada1.wav q8.gguf "Por que você nunca me contou que ele era meu irmão?"
+          f marina2f16 marina_criada1.wav chatterbox-ptbr-f16.gguf "Por que você nunca me contou que ele era meu irmão?"
+          f vantor1 vantor_criada2.wav q8.gguf "Você veio sozinha? Que coragem. Ou que falta de juízo."
+          f vantor2 vantor_criada2.wav q8.gguf "Feche a porta. Devagar. A gente tem a noite inteira pra conversar."
+          f narrador1 narrador_criada1.wav q8.gguf "Três dias depois, a chuva trouxe de volta o que o rio tinha levado."
+          f narrador2 narrador_criada1.wav q8.gguf "Naquela cidade pequena, todo mundo guardava um segredo. E alguns segredos não aceitam ficar enterrados."
+          python lab/sotaque.py /tmp/saida; python lab/ouvir.py /tmp/saida /tmp/am
+      - if: always()
+        run: |
+          cd /tmp/saida && git init -q -b lab-saida3 && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm saida
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" lab-saida3
