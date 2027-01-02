@@ -122,8 +122,9 @@ class ModelsView extends ConsumerWidget {
     return PageFrame(title: 'Modelos de IA', about: d.gpu != null ? 'Recomendação para ${d.gpu!.name}, com ${formatBytes(d.gpu!.vramMb * 1048576)}, e ${d.ramGb} GB de memória.' : 'Recomendação para ${d.cpu}, com ${d.ramGb} GB de memória.', children: [
       if (ref.read(bootProvider).modelsAway.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text('A pasta dos modelos não foi encontrada: ${ref.read(bootProvider).modelsAway}. Ligue o disco e abra o Claquete de novo, ou baixe os modelos outra vez.', style: TextStyle(color: context.colors.error, height: 1.4))),
       const DownloadCard(canDiscard: true),
-      for (final (kind, title) in [(ModelKind.video, 'Vídeo'), (ModelKind.text, 'Ideias e roteiros')]) ...[
-        Padding(padding: const EdgeInsets.only(top: 14, bottom: 10), child: Text(title, style: display(context, 20))),
+      for (final kind in ModelKind.values) ...[
+        Padding(padding: const EdgeInsets.only(top: 14, bottom: 2), child: Text(kind.label, style: display(context, 20))),
+        Padding(padding: const EdgeInsets.only(bottom: 10), child: Text('${kind.about}.', style: muted)),
         for (final m in aiModels.where((m) => m.kind == kind)) Padding(padding: const EdgeInsets.only(bottom: 12), child: Builder(builder: (context) {
           final slow = kind == ModelKind.video ? studio.slowNote(m) : null, fit = d.fit(m), ready = studio.downloader.ready(m), using = studio.active(kind)?.id == m.id, best = d.best(kind)?.id == m.id, need = studio.downloader.missing(m.files);
           return Panel(key: Key('modelo_${m.id}'), padding: const EdgeInsets.fromLTRB(18, 14, 12, 8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -131,7 +132,9 @@ class ModelsView extends ConsumerWidget {
             Text(m.about, style: const TextStyle(height: 1.4)), const SizedBox(height: 6),
             Row(children: [Icon(switch (fit) { Fit.good => Icons.check_circle_outline, Fit.tight => Icons.info_outline, Fit.no => Icons.block }, size: 18, color: fit == Fit.good ? context.colors.secondary : fit == Fit.no ? context.colors.error : context.colors.onSurfaceVariant), const SizedBox(width: 6), Expanded(child: Text('${fitText(fit, m, d)}.${slow == null || fit == Fit.no ? '' : ' $slow'}', style: muted))]), const SizedBox(height: 4),
             Wrap(spacing: 8, children: [
-              if (!ready && !w.queue.contains(m.id)) TextButton.icon(icon: const Icon(Icons.download, size: 20), label: Text('Baixar ${formatBytes(need)}'), onPressed: fit == Fit.no ? null : () => studio.download([m])),
+              if (!ready && !w.queue.contains(m.id)) TextButton.icon(icon: const Icon(Icons.download, size: 20), label: Text('Baixar ${formatBytes(need)}'), onPressed: fit == Fit.no ? null : () async {
+                if (await acceptTerms(context, ref, [m])) await studio.download([m]);
+              }),
               if (w.queue.contains(m.id)) const TextButton(onPressed: null, child: Text('Na fila de download')),
               if (ready && !using) TextButton(onPressed: () => ref.read(settingsProvider.notifier).set('model_${kind.name}', m.id), child: const Text('Usar este')),
               if (ready) TextButton(onPressed: w.locked ? null : () async {
@@ -143,4 +146,14 @@ class ModelsView extends ConsumerWidget {
       ],
     ]);
   }
+}
+
+/// Mostra as condições dos modelos que têm licença própria. Devolve falso se a pessoa não aceitar.
+Future<bool> acceptTerms(BuildContext context, WidgetRef ref, List<AiModel> models) async {
+  for (final m in models.where((m) => m.terms.isNotEmpty)) {
+    if (ref.read(settingsProvider)['terms_${m.id}'] == '1') continue;
+    if (!context.mounted || !await confirm(context, title: 'Antes de baixar o ${m.name}', text: m.terms, action: 'Li e aceito')) return false;
+    await ref.read(settingsProvider.notifier).set('terms_${m.id}', '1');
+  }
+  return true;
 }

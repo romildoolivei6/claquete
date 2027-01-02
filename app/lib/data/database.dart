@@ -26,11 +26,16 @@ class AppDatabase {
         },
         onUpgrade: (d, from, _) async {
           if (from < 2) await d.execute('ALTER TABLE runs ADD COLUMN attempts INTEGER NOT NULL DEFAULT 1');
+          if (from < 3) {
+            for (final sql in _series) {
+              await d.execute(sql);
+            }
+          }
         },
       )));
 
   /// Versão das tabelas. Ao aumentar, acrescente o passo em onUpgrade e um teste com o banco antigo.
-  static const schema = 2;
+  static const schema = 3;
 
   /// Guarda uma cópia antes de abrir: uma por semana, e sempre que as tabelas vão mudar.
   static void backUp(String path) {
@@ -59,6 +64,13 @@ class AppDatabase {
        error TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(plan_id, day))''',
     'CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)',
     'CREATE INDEX messages_project ON messages(project_id, created_at)',
+    ..._series,
+  ];
+
+  static const _series = [
+    'CREATE TABLE series(id TEXT PRIMARY KEY, name TEXT NOT NULL, about TEXT NOT NULL, style TEXT NOT NULL, shape TEXT NOT NULL, created_at INTEGER NOT NULL)',
+    '''CREATE TABLE characters(id TEXT PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL, look TEXT NOT NULL, look_prompt TEXT NOT NULL, voice TEXT NOT NULL,
+       voice_prompt TEXT NOT NULL, seed INTEGER NOT NULL, created_at INTEGER NOT NULL)''',
   ];
 
   /// Arruma o que ficou da execução anterior. O vídeo do calendário interrompido é tentado de novo uma vez; se cair outra, espera a pessoa.
@@ -139,6 +151,32 @@ class AppDatabase {
 
   Future<void> updateTask(String id, String status, [String error = '']) async {
     await db.update('tasks', {'status': status, 'error': error}, where: 'id = ?', whereArgs: [id]);
+    _changed();
+  }
+
+  // --- séries e elenco ---
+  Future<List<Series>> allSeries() async => (await db.query('series', orderBy: 'created_at DESC')).map(Series.fromRow).toList();
+  Future<Series?> series(String id) async => (await db.query('series', where: 'id = ?', whereArgs: [id])).map(Series.fromRow).firstOrNull;
+  Future<void> saveSeries(Series s) async {
+    await db.insert('series', s.toRow(), conflictAlgorithm: ConflictAlgorithm.replace);
+    _changed();
+  }
+
+  /// Apaga a série e o elenco dela. Os episódios continuam em Meus vídeos.
+  Future<void> deleteSeries(String id) async {
+    await db.delete('series', where: 'id = ?', whereArgs: [id]);
+    await db.delete('characters', where: 'owner = ?', whereArgs: [id]);
+    _changed();
+  }
+
+  Future<List<Character>> characters([String? owner]) async => (await db.query('characters', where: owner == null ? null : 'owner = ?', whereArgs: owner == null ? null : [owner], orderBy: 'created_at, rowid')).map(Character.fromJson).toList();
+  Future<void> saveCharacter(Character c) async {
+    await db.insert('characters', c.toJson(), conflictAlgorithm: ConflictAlgorithm.replace);
+    _changed();
+  }
+
+  Future<void> deleteCharacter(String id) async {
+    await db.delete('characters', where: 'id = ?', whereArgs: [id]);
     _changed();
   }
 

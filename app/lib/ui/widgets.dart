@@ -197,3 +197,10 @@ String about(int seconds) {
   final m = (seconds / 60).ceil();
   return m < 1 ? '1 min' : m < 60 ? '$m min' : '${m ~/ 60} h${m % 60 == 0 ? '' : ' ${m % 60} min'}';
 }
+
+/// O mesmo para trabalhos que passam de um dia: "cerca de 2 dias e 5 h".
+String longTime(int seconds) {
+  if (seconds < 36 * 3600) return about(seconds);
+  final h = (seconds / 3600).round(), d = h ~/ 24, rest = h % 24;
+  return '$d ${d == 1 ? 'dia' : 'dias'}${rest == 0 ? '' : ' e $rest h'}';
+}

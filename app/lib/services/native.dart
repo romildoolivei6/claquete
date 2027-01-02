@@ -13,6 +13,7 @@ class Native {
   static Future<String?> pickSave(String name) async => _filled(await _ch.invokeMethod<String>('pickSave', {'name': name}));
   static Future<String?> pickImage() async => _filled(await _ch.invokeMethod<String>('pickOpen', {'title': 'Foto que abre o vídeo', 'label': 'Imagens', 'pattern': '*.jpg;*.jpeg;*.png;*.webp;*.bmp'}));
   static Future<String?> pickMusic() async => _filled(await _ch.invokeMethod<String>('pickOpen', {'title': 'Trilha sonora', 'label': 'Músicas', 'pattern': '*.mp3;*.wav;*.m4a;*.aac;*.ogg;*.opus;*.flac'}));
+  static Future<String?> pickVoice() async => _filled(await _ch.invokeMethod<String>('pickOpen', {'title': 'Gravação de voz', 'label': 'Gravações', 'pattern': '*.wav;*.mp3;*.m4a;*.aac;*.ogg;*.opus;*.flac'}));
   static Future<void> reveal(String path) => _ch.invokeMethod('reveal', {'path': path});
   static Future<void> openFolder(String path) => _ch.invokeMethod('openFolder', {'path': path});
   static Future<void> openUrl(String url) => _ch.invokeMethod('openUrl', {'url': url});

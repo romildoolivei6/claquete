@@ -93,7 +93,7 @@ class _VideoBoxState extends ConsumerState<VideoBox> {
           setState(() => _drag = null);
         }))),
         Text('${formatDuration((at * total).round())} / ${formatDuration(total)}', style: const TextStyle(color: white, fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),
-        if (v.params.music.isNotEmpty) IconButton(tooltip: p.state.volume == 0 ? 'Ligar o som' : 'Sem som', color: white, iconSize: 20, icon: Icon(p.state.volume == 0 ? Icons.volume_off : Icons.volume_up), onPressed: () async {
+        if (v.params.music.isNotEmpty || v.params.speaks) IconButton(tooltip: p.state.volume == 0 ? 'Ligar o som' : 'Sem som', color: white, iconSize: 20, icon: Icon(p.state.volume == 0 ? Icons.volume_off : Icons.volume_up), onPressed: () async {
           await p.setVolume(p.state.volume == 0 ? 100 : 0);
           _refresh();
         }),

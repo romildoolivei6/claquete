@@ -42,7 +42,10 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
                     PopupMenuItem(value: () => saveVideo(context, studio, v), child: const Text('Baixar')),
                     PopupMenuItem(value: () async {
                       final to = await Native.pickSave(safeFileName(v.title, 'mp4'));
-                      if (to != null && context.mounted) await guard(context, () async => Native.copyOver(ref.read(bootProvider).paths.video(v.id), to));
+                      if (to != null && context.mounted) await guard(context, () async {
+                        await Native.copyOver(ref.read(bootProvider).paths.video(v.id), to);
+                        await studio.copySubtitles(v, to);
+                      });
                     }, child: const Text('Salvar como')),
                     PopupMenuItem(value: () => studio.reveal(v), child: const Text('Ver na pasta')),
                     PopupMenuItem(value: () async {

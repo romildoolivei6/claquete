@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import '../services/log.dart';
 import '../services/native.dart';
 import 'models.dart';
+import 'sound.dart';
 
 /// [kind]: memory, lost ou stuck quando o problema foi a placa de vídeo, para tentar outro caminho.
 class AiError implements Exception {
@@ -37,7 +38,7 @@ const safeGpu = {'GGML_VK_DISABLE_COOPMAT': '1', 'GGML_VK_DISABLE_COOPMAT2': '1'
 String _exe(Device d, String folder, String name) => [d.libDir, folder, Platform.isWindows ? '$name.exe' : name].join(Platform.pathSeparator);
 
 /// Abre um motor e garante que ele termine junto com o aplicativo.
-Future<Process> _open(String exe, List<String> args, Directory work, Map<String, String> env) async {
+Future<Process> _openEngine(String exe, List<String> args, Directory work, Map<String, String> env) async {
   final p = await Process.start(exe, args, workingDirectory: work.path, environment: {'TMPDIR': work.path, ...env});
   unawaited(Native.guard(p.pid).catchError((Object _) {}));
   return p;
@@ -60,7 +61,7 @@ class Runner {
 
   Future<List<String>> run(String exe, List<String> args, Directory work, {Map<String, String> env = const {}, bool gpu = false, Duration? silence, void Function(String line)? onLine}) async {
     check();
-    final tail = <String>[], p = _p = await _open(exe, args, work, env);
+    final tail = <String>[], p = _p = await _openEngine(exe, args, work, env);
     // Um motor travado fica mudo: passado o prazo, é encerrado em vez de prender o aplicativo a noite toda.
     var stuck = false;
     Timer? watch;
@@ -108,8 +109,8 @@ class Runner {
 String explainExit(int code, List<String> tail, {bool gpu = false}) {
   final text = tail.join('\n');
   if (gpu && RegExp('ErrorDeviceLost|device lost', caseSensitive: false).hasMatch(text)) return 'A placa de vídeo parou de responder. Atualize o driver dela ou escolha o processador em Configurações.';
-  if (gpu && RegExp('OutOfDeviceMemory|out of memory|failed to allocate|ErrorOutOf|alloc.*fail', caseSensitive: false).hasMatch(text)) return 'Faltou memória na placa de vídeo. Escolha uma qualidade menor ou um modelo mais leve.';
-  if (code == -9 || code == 137 || code == -1073741801 || RegExp('bad_alloc|failed to alloc|out of memory', caseSensitive: false).hasMatch(text)) return 'Faltou memória no computador. Feche outros programas ou escolha uma qualidade menor.';
+  if (gpu && RegExp('OutOfDeviceMemory|out of memory|failed to allocate|ErrorOutOf|alloc.*fail', caseSensitive: false).hasMatch(text)) return 'Faltou memória na placa de vídeo. Feche jogos e outros programas que usam a placa e continue: as cenas prontas ficam guardadas.';
+  if (code == -9 || code == 137 || code == -1073741801 || RegExp('bad_alloc|failed to alloc|out of memory', caseSensitive: false).hasMatch(text)) return 'Faltou memória no computador. Feche outros programas e continue: as cenas prontas ficam guardadas.';
   if (RegExp('load .*(fail|error)|failed to load|invalid .*file|unable to open', caseSensitive: false).hasMatch(text)) return 'Um arquivo do modelo está com problema. Apague o modelo e baixe de novo em Modelos de IA.';
   if (code == -4 || code == -1073741795) return 'O processador deste computador não é compatível com o motor.';
   return 'O motor parou antes de terminar (código $code). Tente de novo.';
@@ -160,11 +161,11 @@ class VideoEngine {
   /// Cria os quadros de uma cena em [out], numerados, e devolve a lista em ordem.
   /// [quick]: decodificador pequeno. [probe]: uma etapa só, para comparar a placa com o processador sem que as diferenças cresçam.
   Future<List<File>> frames({required Device device, required Directory models, required Directory work, required Directory out, required AiModel model, required String prompt, required int width, required int height, required int count, required int seed,
-      bool quick = false, bool fast = false, bool probe = false, Duration silence = const Duration(minutes: 20), File? first, File? preview, required void Function(Progress) onProgress}) async {
+      bool quick = false, bool fast = false, bool probe = false, bool light = false, Duration silence = const Duration(minutes: 20), File? first, File? preview, required void Function(Progress) onProgress}) async {
     String m(ModelFile f) => '${models.path}${Platform.pathSeparator}${f.name}';
     final text = File('${work.path}${Platform.pathSeparator}cena.txt')..writeAsStringSync(prompt), gpu = device.gpu, steps = probe ? 1 : model.steps;
     final args = ['-M', 'vid_gen', '--diffusion-model', m(model.main), '--t5xxl', m(textReader), if (quick) ...['--taesd', m(quickDecoder)] else ...['--vae', m(fineDecoder), '--vae-tiling', '--vae-tile-size', '256x256'],
-      '--prompt-file', text.path, '-W', '$width', '-H', '$height', '--video-frames', '$count', '--fps', '$fps', '-s', '$seed', '--rng', 'cpu', '-t', '${device.threads}', '--backend', gpu?.id ?? 'cpu', '--max-ram', (device.ramMb / 1024 * 0.55).toStringAsFixed(1), '-v',
+      '--prompt-file', text.path, '-W', '$width', '-H', '$height', '--video-frames', '$count', '--fps', '$fps', '-s', '$seed', '--rng', 'cpu', '-t', '${device.threads}', ..._place(device, light), '-v',
       '--steps', '$steps',
       if (model.studio) ...['--sampling-method', 'euler', '--cfg-scale', '5', '--flow-shift', '5', '-n', 'static image, blurry, low quality, watermark, subtitles, text, deformed hands, extra limbs, distorted face']
       else ...['--sampling-method', 'lcm', '--cfg-scale', '1', '--sigmas', probe ? '1,0' : '1,0.757,0.522,0'],
@@ -183,6 +184,57 @@ class VideoEngine {
     return list;
   }
 }
+
+/// Lê o andamento de uma imagem parada.
+class StillReader extends SceneReader {
+  StillReader(super.steps, this.label) : super(decodeShare: 0.2);
+  final String label;
+  @override
+  Progress? read(String line) {
+    final p = super.read(line);
+    return p == null ? null : Progress(p.fraction, label);
+  }
+}
+
+extension StudioImages on VideoEngine {
+  /// Uma imagem parada: retrato ou primeiro quadro de um plano. [refs]: imagens de quem aparece, na ordem citada no pedido.
+  Future<void> still({required Device device, required Directory models, required Directory work, required AiModel model, required File to, required String prompt, required int width, required int height, required int seed, List<File> refs = const [], bool light = false, required String label, required void Function(Progress) onProgress}) async {
+    String m(ModelFile f) => '${models.path}${Platform.pathSeparator}${f.name}';
+    final text = File('${work.path}${Platform.pathSeparator}imagem.txt')..writeAsStringSync(prompt), made = File('${work.path}${Platform.pathSeparator}imagem.png'), gpu = device.gpu;
+    if (made.existsSync()) made.deleteSync();
+    final reader = StillReader(model.steps, label);
+    await runner.run(_exe(device, 'video', 'sd-cli'), ['--diffusion-model', m(model.files[0]), '--vae', m(model.files[1]), '--llm', m(model.files[2]), '--vae-tiling', '--prompt-file', text.path, '-W', '$width', '-H', '$height', '-s', '$seed', '--rng', 'cpu', '-t', '${device.threads}',
+      '--steps', '${model.steps}', '--cfg-scale', '1', '--sampling-method', 'euler', ..._place(device, light), '-v', for (final r in refs) ...['-r', r.path], '-o', made.path], work, env: gpu == null ? const {} : safeGpu, gpu: gpu != null, silence: gpu == null ? const Duration(hours: 2) : const Duration(minutes: 20), onLine: (l) {
+      final now = reader.read(l);
+      if (now != null) onProgress(now);
+    });
+    if (!made.existsSync() || made.lengthSync() < 1000) throw const AiError('O motor terminou sem criar a imagem. Tente de novo.');
+    await made.copy('${to.path}.parcial');
+    await File('${to.path}.parcial').rename(to.path);
+  }
+
+  /// Imagem e som juntos, com o MiniMax H3. Devolve um arquivo com as duas coisas.
+  Future<File> joint({required Device device, required Directory models, required Directory work, required AiModel model, required String prompt, required int width, required int height, required int count, required int seed, List<File> pictures = const [], List<File> voices = const [], bool light = false, File? preview, required void Function(Progress) onProgress}) async {
+    String m(ModelFile f) => '${models.path}${Platform.pathSeparator}${f.name}';
+    final text = File('${work.path}${Platform.pathSeparator}plano.txt')..writeAsStringSync(prompt), made = File('${work.path}${Platform.pathSeparator}plano.avi'), gpu = device.gpu;
+    if (made.existsSync()) made.deleteSync();
+    final reader = SceneReader(model.steps, decodeShare: 0.25);
+    onProgress(const Progress(0.01, 'Lendo a descrição'));
+    await runner.run(_exe(device, 'video', 'sd-cli'), ['-M', 'vid_gen', '--diffusion-model', m(model.files[0]), '--llm', m(model.files[1]), '--vae', m(model.files[2]), '--audio-vae', m(model.files[3]), '--vae-tiling', '--temporal-tiling',
+      '--prompt-file', text.path, '-W', '$width', '-H', '$height', '--video-frames', '$count', '--fps', '$fps', '-s', '$seed', '--rng', 'cpu', '-t', '${device.threads}', '--cfg-scale', '1', '--sampling-method', 'euler', '--sigmas', 'hyperflow-h3-flash-${model.steps}', ..._place(device, light), '-v',
+      for (final p in pictures) ...['-r', p.path], for (final v in voices) ...['--ref-audio', v.path], if (preview != null) ...['--preview', 'proj', '--preview-path', preview.path], '-o', made.path], work, env: gpu == null ? const {} : safeGpu, gpu: gpu != null, silence: gpu == null ? const Duration(hours: 12) : const Duration(minutes: 60), onLine: (l) {
+      final now = reader.read(l);
+      if (now != null) onProgress(now);
+    });
+    pace = reader.pace;
+    if (!made.existsSync() || made.lengthSync() < 10000) throw const AiError('O motor terminou sem criar o plano. Tente de novo.');
+    return made;
+  }
+}
+
+/// Onde calcular e quanta memória usar. O que não cabe na placa fica na memória do computador, e o que não cabe nela é relido do disco: demora mais, com o mesmo resultado.
+/// [light]: depois de faltar memória, usa bem menos.
+List<String> _place(Device d, bool light) => ['--backend', d.gpu?.id ?? 'cpu', '--max-ram', (d.ramMb / 1024 * (light ? 0.35 : 0.55)).toStringAsFixed(1), if (d.gpu != null && light) ...['--max-vram', (d.gpu!.vramMb / 1024 * 0.55).toStringAsFixed(1)]];
 
 /// Monta o vídeo com o FFmpeg: quadros viram cenas, e as cenas viram o arquivo final com a trilha.
 class Montage {
@@ -204,10 +256,28 @@ class Montage {
     final (w, h) = size;
     final (iw, ih) = from;
     final cw = min(iw, ih * w ~/ h) ~/ 2 * 2, ch = min(ih, iw * h ~/ w) ~/ 2 * 2;
+    await _encode(d, ['-framerate', '$fps', '-start_number', '$start', '-i', '${frames.path}${Platform.pathSeparator}q_%04d.png', '-frames:v', '$count'], to, work, size == from ? '' : 'crop=$cw:$ch,scale=$w:$h:flags=lanczos,');
+  }
+
+  /// O mesmo que [scene], a partir de um vídeo que o motor já entregou montado.
+  Future<void> recut(Device d, File from, File to, Directory work, {required int count, required (int, int) size}) async {
+    final (w, h) = size;
+    await _encode(d, ['-i', from.path, '-map', '0:v:0', '-r', '$fps', '-frames:v', '$count'], to, work, 'scale=$w:$h:force_original_aspect_ratio=increase:flags=lanczos,crop=$w:$h,setsar=1,tpad=stop_mode=clone:stop_duration=1,');
+  }
+
+  /// Uma imagem parada com movimento de câmera: aproxima, afasta ou desliza, sem tremer.
+  Future<void> camera(Device d, File image, File to, Directory work, {required int count, required (int, int) size, required int move}) async {
+    final (w, h) = size;
+    // O corte desliza sobre a imagem bem ampliada: assim o movimento fica liso, sem saltos de um ponto.
+    final t = 'on/$count', ease = '(0.5-0.5*cos(PI*$t))';
+    final (z, x, y) = switch (move % 4) { 0 => ('1+0.14*$ease', 'iw/2-iw/zoom/2', 'ih/2-ih/zoom/2'), 1 => ('1.14-0.14*$ease', 'iw/2-iw/zoom/2', 'ih/2-ih/zoom/2'), 2 => ('1.12', '(iw-iw/zoom)*$ease', 'ih/2-ih/zoom/2'), _ => ('1.12', '(iw-iw/zoom)*(1-$ease)', 'ih/2-ih/zoom/2') };
+    await _encode(d, ['-i', image.path, '-frames:v', '$count'], to, work, "scale=${w * 4}:${h * 4}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w * 4}:${h * 4},setsar=1,zoompan=z='$z':x='$x':y='$y':d=$count:s=${w}x$h:fps=$fps,");
+  }
+
+  Future<void> _encode(Device d, List<String> input, File to, Directory work, String filter) async {
     for (final c in _codec != null ? [_codec!] : _h264.keys) {
       try {
-        await _ff(d, ['-framerate', '$fps', '-start_number', '$start', '-i', '${frames.path}${Platform.pathSeparator}q_%04d.png', '-frames:v', '$count', ..._h264[c]!, '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
-            '-vf', '${size == from ? '' : 'crop=$cw:$ch,scale=$w:$h:flags=lanczos,'}scale=out_color_matrix=bt709:out_range=tv', '-g', '24', '-bf', '0', '-video_track_timescale', '12288', to.path], work);
+        await _ff(d, [...input, ..._h264[c]!, '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-vf', '${filter}scale=out_color_matrix=bt709:out_range=tv', '-g', '24', '-bf', '0', '-an', '-video_track_timescale', '12288', to.path], work);
         _codec = c;
         if (c == _h264.keys.last) Log.add('Sem codificador H.264 neste computador: o vídeo saiu em MPEG-4.');
         return;
@@ -217,17 +287,42 @@ class Montage {
     }
   }
 
-  /// Junta as cenas e põe a trilha: ela repete se for curta, entra no volume das plataformas e some aos poucos no fim.
-  Future<void> join(Device d, List<File> scenes, File to, Directory work, {required double seconds, String music = ''}) async {
-    final list = File('${work.path}${Platform.pathSeparator}cenas.txt')..writeAsStringSync([for (final s in scenes) "file '${s.path.replaceAll(r'\', '/').replaceAll("'", r"'\''")}'"].join('\n'));
-    final fade = (seconds * 0.2).clamp(0.3, 2.0), time = seconds.toStringAsFixed(3);
-    var level = '';
-    if (music.isNotEmpty) {
-      // Primeiro mede a trilha, depois corrige: músicas baixas ou estouradas saem todas em -14 LUFS.
-      final out = await _ff(d, ['-stream_loop', '-1', '-i', music, '-t', time, '-map', '0:a:0', '-af', '$_norm:print_format=json', '-f', 'null', '-'], work);
-      level = loudnessFilter(out);
+  File _list(List<File> files, Directory work) => File('${work.path}${Platform.pathSeparator}cenas.txt')..writeAsStringSync([for (final s in files) "file '${s.path.replaceAll(r'\', '/').replaceAll("'", r"'\''")}'"].join('\n'));
+
+  /// Emenda planos iguais em uma cena, sem recomprimir.
+  Future<void> glue(Device d, List<File> shots, File to, Directory work) => _ff(d, ['-f', 'concat', '-safe', '0', '-i', _list(shots, work).path, '-c', 'copy', to.path], work);
+
+  /// Deixa qualquer som no formato das cenas: 48 kHz, estéreo, com a duração exata.
+  Future<void> sound(Device d, File from, File to, Directory work, {required double seconds}) => _ff(d, ['-i', from.path, '-map', '0:a:0', '-af', 'aresample=48000,apad,atrim=end=${seconds.toStringAsFixed(4)}', '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', to.path], work);
+
+  /// Os primeiros segundos com som de uma gravação, para servir de voz.
+  Future<void> voiceSample(Device d, File from, File to, Directory work) => _ff(d, ['-i', from.path, '-map', '0:a:0', '-af', 'silenceremove=start_periods=1:start_threshold=-45dB,atrim=end=12,aresample=24000', '-ar', '24000', '-ac', '1', '-c:a', 'pcm_s16le', to.path], work);
+
+  /// Grava a legenda na imagem de uma cena.
+  Future<void> burn(Device d, File scene, File subtitles, Directory fonts, File to, Directory work) {
+    // O caminho entra em um filtro: dois-pontos, barras e aspas têm significado nele. Os arquivos ficam na pasta de trabalho, com nomes simples.
+    final name = subtitles.uri.pathSegments.last;
+    return _encode(d, ['-i', scene.path], to, work, 'subtitles=$name:fontsdir=${fonts.uri.pathSegments.lastWhere((x) => x.isNotEmpty)},');
+  }
+
+  /// Junta as cenas e o som. A trilha repete se for curta, abaixa quando alguém fala e some no fim; o conjunto sai no volume das plataformas.
+  Future<void> join(Device d, List<File> scenes, File to, Directory work, {required double seconds, String music = '', File? voices}) async {
+    final time = seconds.toStringAsFixed(3), fade = (seconds * 0.2).clamp(0.3, 2.0), ends = 'afade=t=in:d=0.05,afade=t=out:st=${(seconds - fade).toStringAsFixed(2)}:d=${fade.toStringAsFixed(2)}', list = _list(scenes, work);
+    File? audio;
+    if (voices != null && music.isNotEmpty) {
+      audio = File('${work.path}${Platform.pathSeparator}mistura.wav');
+      await _ff(d, ['-i', voices.path, '-stream_loop', '-1', '-i', music, '-t', time, '-filter_complex',
+        '[1:a:0]aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-22:TP=-3:LRA=9,aresample=48000,$ends[m];[0:a]asplit=2[v][k];[m][k]sidechaincompress=threshold=0.02:ratio=6:attack=40:release=600[q];[v][q]amix=inputs=2:normalize=0:duration=first[a]', '-map', '[a]', '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', audio.path], work);
+    } else {
+      audio = voices;
     }
-    await _ff(d, ['-f', 'concat', '-safe', '0', '-i', list.path, if (music.isNotEmpty) ...['-stream_loop', '-1', '-i', music, '-map', '0:v', '-map', '1:a:0', '-c:a', 'aac', '-b:a', '256k', '-ar', '48000', '-ac', '2', '-af', '${level}afade=t=in:d=0.05,afade=t=out:st=${(seconds - fade).toStringAsFixed(2)}:d=${fade.toStringAsFixed(2)}', '-t', time],
+    final input = audio?.path ?? music, loop = audio == null && music.isNotEmpty ? const ['-stream_loop', '-1'] : const <String>[];
+    var level = '';
+    if (input.isNotEmpty) {
+      // Primeiro mede, depois corrige: tudo sai em -14 LUFS.
+      level = loudnessFilter(await _ff(d, [...loop, '-i', input, '-t', time, '-map', '0:a:0', '-af', '$_norm:print_format=json', '-f', 'null', '-'], work));
+    }
+    await _ff(d, ['-f', 'concat', '-safe', '0', '-i', list.path, if (input.isNotEmpty) ...[...loop, '-i', input, '-map', '0:v', '-map', '1:a:0', '-c:a', 'aac', '-b:a', '256k', '-ar', '48000', '-ac', '2', '-af', audio == null ? '$level$ends' : '${level}aresample=48000', '-t', time],
         '-c:v', 'copy', '-metadata', 'comment=Criado com inteligência artificial no Claquete', '-movflags', '+faststart', to.path], work);
   }
 
@@ -344,29 +439,38 @@ Future<List<Gpu>?> findGpus(Device d) async {
   }
 }
 
-/// Roteirista: llama.cpp escutando só dentro do computador, com senha nova a cada abertura.
-class TextEngine {
+/// llama.cpp escutando só dentro do computador, com senha nova a cada abertura. Serve ao roteirista e às vozes.
+class LocalServer {
+  LocalServer(this.what);
+
+  /// Como o motor aparece no registro.
+  final String what;
   Process? _p;
-  String? _model;
-  late int _port;
-  late String _key;
+  String? _open;
+  late int port;
+  late String key;
   Timer? _rest;
   HttpClientRequest? _request;
   var _cancelled = false;
 
-  Future<void> _start(Device d, File model, Directory work) async {
-    final id = '${model.path}|${d.gpu?.id}|${d.threads}';
-    if (_p != null && _model == id) return;
+  void _reset() {
+    _cancelled = false;
+    _rest?.cancel();
+  }
+
+  Future<void> _start(Device d, File model, Directory work, List<String> extra) async {
+    final id = '${model.path}|${d.gpu?.id}|${d.threads}|${extra.join(' ')}';
+    if (_p != null && _open == id) return;
     await stop();
     final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    _port = probe.port;
+    port = probe.port;
     await probe.close();
     final r = Random.secure();
-    _key = List.generate(24, (_) => r.nextInt(36).toRadixString(36)).join();
+    key = List.generate(24, (_) => r.nextInt(36).toRadixString(36)).join();
     final tail = <String>[];
-    final p = _p = await _open(_exe(d, 'texto', 'llama-server'), ['-m', model.path, '-t', '${d.threads}', '-c', '8192', '-np', '1', '-b', '512', '--host', '127.0.0.1', '--port', '$_port', '--reasoning-budget', '0', '--no-webui',
-      '--device', d.gpu?.id ?? 'none'], work, {'LLAMA_API_KEY': _key, 'LLAMA_CACHE': work.path, ...safeGpu});
-    _model = id;
+    final p = _p = await _openEngine(_exe(d, 'texto', 'llama-server'), ['-m', model.path, '-t', '${d.threads}', '-np', '1', '-b', '512', '--host', '127.0.0.1', '--port', '$port', '--no-webui', ...extra,
+      '--device', d.gpu?.id ?? 'none'], work, {'LLAMA_API_KEY': key, 'LLAMA_CACHE': work.path, ...safeGpu});
+    _open = id;
     int? exit;
     p.exitCode.then((c) {
       exit = c;
@@ -385,7 +489,7 @@ class TextEngine {
       final end = DateTime.now().add(const Duration(minutes: 3));
       while (exit == null && !_cancelled) {
         try {
-          final res = await (await client.getUrl(Uri.parse('http://127.0.0.1:$_port/health'))).close();
+          final res = await (await client.getUrl(Uri.parse('http://127.0.0.1:$port/health'))).close();
           await res.drain<void>();
           if (res.statusCode == 200) return;
         } on IOException {/* ainda carregando */}
@@ -399,40 +503,31 @@ class TextEngine {
     await stop();
     if (_cancelled) throw const Cancelled();
     lastLog = Log.engineLines(tail);
-    Log.add('Roteirista, código $code: $lastLog');
-    throw AiError(explainExit(code, tail, gpu: d.gpu != null));
+    Log.add('$what, código $code: $lastLog');
+    throw AiError(explainExit(code, tail, gpu: d.gpu != null), kind: d.gpu != null ? 'start' : '');
   }
 
-  Future<String> write({required Device device, required File model, required Directory work, required List<Map<String, String>> messages, void Function(String)? onText, int maxTokens = 2600, double temperature = 0.8}) async {
-    _cancelled = false;
-    _rest?.cancel();
-    await _start(device, model, work);
-    final client = HttpClient(), out = StringBuffer();
+  /// Faz um pedido e entrega a resposta a [read]. A memória é liberada se ninguém pedir mais nada por alguns minutos.
+  Future<T> _post<T>(String path, Map<String, dynamic> body, Future<T> Function(HttpClientResponse) read, String failed) async {
+    final client = HttpClient();
     try {
-      final q = _request = await client.postUrl(Uri.parse('http://127.0.0.1:$_port/v1/chat/completions'));
+      final q = _request = await client.postUrl(Uri.parse('http://127.0.0.1:$port$path'));
       q.headers
         ..contentType = ContentType.json
-        ..set('Authorization', 'Bearer $_key');
-      q.write(jsonEncode({'messages': messages, 'stream': true, 'max_tokens': maxTokens, 'temperature': temperature, 'top_p': 0.95, 'repeat_penalty': 1.05, 'chat_template_kwargs': {'enable_thinking': false}}));
+        ..set('Authorization', 'Bearer $key');
+      q.write(jsonEncode(body));
       final res = await q.close();
-      if (res.statusCode != 200) throw const AiError('O roteirista não respondeu. Tente de novo.');
-      await for (final line in res.transform(const Utf8Decoder(allowMalformed: true)).transform(const LineSplitter())) {
-        if (!line.startsWith('data: ') || line == 'data: [DONE]') continue;
-        final choices = (jsonDecode(line.substring(6)) as Map)['choices'] as List?;
-        final piece = choices == null || choices.isEmpty ? null : ((choices.first as Map)['delta'] as Map?)?['content'];
-        if (piece is String) {
-          out.write(piece);
-          onText?.call(out.toString());
-        }
+      if (res.statusCode != 200) {
+        Log.add('$what respondeu ${res.statusCode}: ${await res.transform(const Utf8Decoder(allowMalformed: true)).join()}');
+        throw AiError(failed);
       }
-      return out.toString();
+      return await read(res);
     } on IOException {
       if (_cancelled) throw const Cancelled();
-      throw const AiError('O roteirista parou. Se acontecer de novo, feche outros aplicativos ou escolha um modelo mais leve.');
+      throw AiError('$failed Se acontecer de novo, feche outros aplicativos ou escolha um modelo mais leve.');
     } finally {
       _request = null;
       client.close(force: true);
-      // Libera a memória se a conversa parar.
       _rest = Timer(const Duration(minutes: 3), stop);
     }
   }
@@ -447,9 +542,66 @@ class TextEngine {
     _rest?.cancel();
     final p = _p;
     _p = null;
-    _model = null;
+    _open = null;
     if (p == null) return;
     p.kill(ProcessSignal.sigkill);
     await p.exitCode;
   }
+}
+
+/// O roteirista.
+class TextEngine extends LocalServer {
+  TextEngine() : super('Roteirista');
+
+  Future<String> write({required Device device, required File model, required Directory work, required List<Map<String, String>> messages, void Function(String)? onText, int maxTokens = 2600, double temperature = 0.8}) async {
+    _reset();
+    await _start(device, model, work, const ['-c', '16384', '--reasoning-budget', '0']);
+    return _post('/v1/chat/completions', {'messages': messages, 'stream': true, 'max_tokens': maxTokens, 'temperature': temperature, 'top_p': 0.95, 'repeat_penalty': 1.05, 'chat_template_kwargs': {'enable_thinking': false}}, (res) async {
+      final out = StringBuffer();
+      await for (final line in res.transform(const Utf8Decoder(allowMalformed: true)).transform(const LineSplitter())) {
+        if (!line.startsWith('data: ') || line == 'data: [DONE]') continue;
+        final choices = (jsonDecode(line.substring(6)) as Map)['choices'] as List?;
+        final piece = choices == null || choices.isEmpty ? null : ((choices.first as Map)['delta'] as Map?)?['content'];
+        if (piece is String) {
+          out.write(piece);
+          onText?.call(out.toString());
+        }
+      }
+      return out.toString();
+    }, 'O roteirista parou de responder. Tente de novo.');
+  }
+}
+
+/// As vozes: uma descrição vira uma amostra de voz, e a amostra fala todas as frases do personagem.
+class VoiceEngine extends LocalServer {
+  VoiceEngine() : super('Voz');
+
+  Future<Wav> _speak(Map<String, dynamic> body) async {
+    final data = await _post('/tts', {'raw_prompt': true, 'lang': 'portuguese', 'n_predict': 1500, ...body}, (res) => res.fold(BytesBuilder(copy: false), (b, x) => b..add(x)), 'Não consegui criar a voz. Tente de novo.');
+    final w = Wav.read(data.takeBytes());
+    if (w == null) throw const AiError('Não consegui criar a voz. Tente de novo.');
+    return w;
+  }
+
+  /// Inventa uma voz a partir da descrição em inglês, dizendo [text].
+  Future<Wav> design({required Device device, required Directory models, required Directory work, required AiModel model, required String voice, required String text, required int seed}) async {
+    _reset();
+    String m(ModelFile f) => '${models.path}${Platform.pathSeparator}${f.name}';
+    await _start(device, File(m(model.files[0])), work, ['-c', '4096', '--mmproj', m(model.files[1])]);
+    return _speak({'input': '<|voice|>$voice<|/voice|>$text', 'seed': seed});
+  }
+
+  /// Diz [text] com a voz da amostra. [said]: o que a amostra diz.
+  Future<Wav> say({required Device device, required Directory models, required Directory work, required AiModel model, required File sample, required String said, required String text, required int seed}) async {
+    _reset();
+    String m(ModelFile f) => '${models.path}${Platform.pathSeparator}${f.name}';
+    await _start(device, File(m(model.files[2])), work, ['-c', '4096', '--mmproj', m(model.files[3])]);
+    return _speak({'input': text, 'seed': seed, 'speaker_ref_b64': base64Encode(await sample.readAsBytes()), if (said.isNotEmpty) 'speaker_ref_text': said});
+  }
+}
+
+/// Uma fala tem o tamanho certo para o texto? Fora disso, a voz se perdeu: cortou, repetiu ou ficou muda.
+bool plausible(Wav w, String text) {
+  final letters = text.replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '').length, pace = letters / max(0.1, w.seconds);
+  return !w.silent && (letters < 12 ? w.seconds < 4 : pace > 5 && pace < 26);
 }

@@ -7,6 +7,7 @@ import '../core/util.dart';
 import '../data/models.dart';
 import '../data/state.dart';
 import 'cards.dart';
+import 'cast.dart';
 import 'models_ui.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -31,7 +32,7 @@ class _ConversationState extends ConsumerState<Conversation> {
     return KeyEventResult.handled;
   });
   static const _ideas = ['Um cachorro caramelo que vira super-herói do bairro, vertical, 3 cenas', 'A história de uma semente que vira árvore, em aquarela', 'Um robô aprendendo a fazer pão de queijo, animação 3D'];
-  static const _prompts = ['Um café fumegante em uma mesa de madeira, chuva na janela, luz quente, a câmera se aproxima devagar', 'Cena 1: um barco pequeno sai do porto ao amanhecer\nCena 2: golfinhos pulam ao lado do barco\nCena 3: o barco some no horizonte dourado'];
+  static const _prompts = ['Cena 1: uma sala escura, chuva na janela. Helena abre a porta devagar.\nHelena: Tem alguém aí?\nCena 2: um homem de casaco preto sai da sombra.\nOtávio (calmo): Eu estava esperando você.', 'Um café fumegante em uma mesa de madeira, chuva na janela, luz quente, a câmera se aproxima devagar', 'Cena 1: um barco pequeno sai do porto ao amanhecer\nCena 2: golfinhos pulam ao lado do barco\nCena 3: o barco some no horizonte dourado'];
 
   @override
   void dispose() {
@@ -80,15 +81,15 @@ class _ConversationState extends ConsumerState<Conversation> {
       ]))),
       Expanded(child: messages.isEmpty && !composing
           ? Center(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(28, 12, 28, 12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(ready ? 'Cole o prompt e eu filmo' : 'O que vamos filmar?', style: display(context, 32)), const SizedBox(height: 8),
-              Text(ready ? 'Descreva a cena do seu jeito. Para várias cenas, escreva Cena 1, Cena 2 e assim por diante.' : 'Conte a ideia em uma frase. Eu escrevo o roteiro em cenas e você ajusta antes de gerar.', style: TextStyle(fontSize: 16, height: 1.45, color: context.colors.onSurfaceVariant)), const SizedBox(height: 22),
+              Text(ready ? 'Cole o roteiro e eu filmo' : 'O que vamos filmar?', style: display(context, 32)), const SizedBox(height: 8),
+              Text(ready ? 'Escreva Cena 1, Cena 2 e assim por diante. Para alguém falar, ponha o nome e dois-pontos antes da fala. Dá para colar um episódio inteiro.' : 'Conte a ideia. Eu escrevo as cenas e as falas, crio o elenco e você ajusta tudo antes de gerar.', style: TextStyle(fontSize: 16, height: 1.45, color: context.colors.onSurfaceVariant)), const SizedBox(height: 22),
               for (final e in ready ? _prompts : _ideas) Padding(padding: const EdgeInsets.only(bottom: 10), child: Panel(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13), onTap: () {
                 _text.text = e;
                 _focus.requestFocus();
               }, child: SizedBox(width: double.infinity, child: Text(e, style: const TextStyle(height: 1.45))))),
             ])))
           : ListView(reverse: true, controller: _scroll, padding: const EdgeInsets.fromLTRB(20, 12, 20, 12), children: [
-              if (composing) _Composing(w.partial),
+              if (composing) _Composing(w.partial, w.writing),
               for (final m in messages.reversed) Padding(key: ValueKey(m.id), padding: const EdgeInsets.only(bottom: 16), child: switch (m.role) {
                 'task' => videos[m.taskId] != null ? VideoCard(videos[m.taskId]!) : tasks[m.taskId] == null ? const SizedBox.shrink() : TaskCard(tasks[m.taskId]!),
                 'model' => NeedModelCard(m, projectId: id!),
@@ -104,9 +105,10 @@ class _ConversationState extends ConsumerState<Conversation> {
               }),
             ])),
       Padding(padding: const EdgeInsets.fromLTRB(20, 6, 16, 16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        SegmentedButton<bool>(key: const Key('modo'), showSelectedIcon: false, style: const ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(44, 38)), textStyle: WidgetStatePropertyAll(TextStyle(fontFamily: 'Barlow', fontSize: 14, fontWeight: FontWeight.w600))), segments: const [ButtonSegment(value: false, icon: Icon(Icons.lightbulb_outline, size: 18), label: Text('Criar a ideia')), ButtonSegment(value: true, icon: Icon(Icons.notes, size: 18), label: Text('Já tenho o prompt'))], selected: {ready}, onSelectionChanged: (v) => ref.read(settingsProvider.notifier).set('mode', v.first ? 'prompt' : 'idea')), const SizedBox(height: 8),
+        if (messages.isEmpty && !composing) _Ahead(ready: ready),
+        SegmentedButton<bool>(key: const Key('modo'), showSelectedIcon: false, style: const ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(44, 38)), textStyle: WidgetStatePropertyAll(TextStyle(fontFamily: 'Barlow', fontSize: 14, fontWeight: FontWeight.w600))), segments: const [ButtonSegment(value: false, icon: Icon(Icons.lightbulb_outline, size: 18), label: Text('Criar a ideia')), ButtonSegment(value: true, icon: Icon(Icons.notes, size: 18), label: Text('Já tenho o roteiro'))], selected: {ready}, onSelectionChanged: (v) => ref.read(settingsProvider.notifier).set('mode', v.first ? 'prompt' : 'idea')), const SizedBox(height: 8),
         Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Expanded(child: TextField(key: const Key('mensagem'), controller: _text, focusNode: _focus, minLines: 1, maxLines: 8, inputFormatters: [LengthLimitingTextInputFormatter(6000)], decoration: InputDecoration(hintText: ready ? 'Cole ou escreva o prompt do vídeo' : messages.isEmpty ? 'Conte a ideia do vídeo' : 'Peça uma mudança no roteiro'))),
+          Expanded(child: TextField(key: const Key('mensagem'), controller: _text, focusNode: _focus, minLines: 1, maxLines: 8, inputFormatters: [LengthLimitingTextInputFormatter(60000)], decoration: InputDecoration(hintText: ready ? 'Cole ou escreva o roteiro' : messages.isEmpty ? 'Conte a ideia do vídeo' : 'Peça uma mudança no roteiro'))),
           const SizedBox(width: 8),
           if (composing) IconButton.filledTonal(key: const Key('parar'), tooltip: 'Parar', constraints: const BoxConstraints.tightFor(width: 48, height: 48), onPressed: studio.cancelCompose, icon: const Icon(Icons.stop_rounded))
           else ListenableBuilder(listenable: _text, builder: (_, _) => IconButton.filled(key: const Key('enviar'), tooltip: 'Enviar (Enter)', constraints: const BoxConstraints.tightFor(width: 48, height: 48), onPressed: w.composing != null || _text.text.trim().isEmpty ? null : _send, icon: const Icon(Icons.arrow_upward))),
@@ -117,14 +119,14 @@ class _ConversationState extends ConsumerState<Conversation> {
 }
 
 class _Composing extends StatelessWidget {
-  const _Composing(this.partial);
-  final String partial;
+  const _Composing(this.partial, this.step);
+  final String partial, step;
   @override
   Widget build(BuildContext context) {
     // A versão em inglês é para o modelo de vídeo: enquanto escreve, mostra só o que a pessoa lê.
     final text = [for (final l in partial.split('\n')) if (l.trim().isNotEmpty && !RegExp(r'^\W*prompt', caseSensitive: false).hasMatch(l)) l.replaceAll('*', '').trim()].join('\n');
     return Padding(padding: const EdgeInsets.only(bottom: 14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2.5)), const SizedBox(width: 12), Text('Escrevendo o roteiro...', style: TextStyle(color: context.colors.onSurfaceVariant))]),
+      Row(children: [const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2.5)), const SizedBox(width: 12), Text(step.isEmpty ? 'Escrevendo o roteiro...' : '$step...', style: TextStyle(color: context.colors.onSurfaceVariant))]),
       if (text.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Panel(child: SizedBox(width: double.infinity, child: Text(text, style: const TextStyle(height: 1.5))))),
     ]));
   }
@@ -137,19 +139,46 @@ class NeedModelCard extends ConsumerWidget {
   final String projectId;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final w = ref.watch(studioProvider), studio = ref.read(studioProvider.notifier), words = m.content == ModelKind.text.name, kind = words ? ModelKind.text : ModelKind.video;
+    ref.watch(settingsProvider);
+    final w = ref.watch(studioProvider), studio = ref.read(studioProvider.notifier), kind = ModelKind.values.where((k) => k.name == m.content).firstOrNull ?? ModelKind.video, words = kind == ModelKind.text;
     final model = studio.device.best(kind), ready = studio.active(kind) != null, waiting = model != null && w.queue.contains(model.id);
-    final text = ready ? (words ? 'O roteirista está pronto.' : 'O modelo de vídeo está pronto. Toque em gerar.')
-        : model == null ? (words ? 'Este computador não tem memória para o modelo que escreve roteiros. Dá para usar o seu texto como prompt.' : 'Este computador não tem memória para os modelos de vídeo.')
-        : waiting ? (words ? 'Baixando o modelo que escreve roteiros. Quando terminar, eu escrevo o seu.' : 'Baixando o modelo de vídeo. Quando terminar, toque em gerar.')
-        : words ? 'Falta baixar o modelo que escreve roteiros, uma vez só. Depois ele funciona sem internet.' : 'Falta baixar o modelo que cria o vídeo, uma vez só. Depois ele funciona sem internet.';
+    final (what, todo) = switch (kind) { ModelKind.text => ('o modelo que escreve roteiros', 'eu escrevo o seu'), ModelKind.video => ('o modelo que filma', 'toque em gerar'), ModelKind.image => ('o modelo que cria as imagens', 'toque em gerar'), ModelKind.voice => ('o modelo das vozes', 'toque em gerar') };
+    final text = ready ? (words ? 'O roteirista está pronto.' : 'Pronto: ${what.replaceFirst('o modelo', 'o modelo')} foi baixado. Toque em gerar.')
+        : model == null ? (words ? 'Este computador não tem memória para o modelo que escreve roteiros. Dá para usar o seu texto como prompt.' : 'Este computador não tem memória para $what.')
+        : waiting ? 'Baixando $what. Quando terminar, $todo.' : 'Falta baixar $what, uma vez só. Depois ele funciona sem internet.';
     return Panel(key: const Key('falta_modelo'), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(text, style: const TextStyle(height: 1.45, fontSize: 16)), const SizedBox(height: 12),
       Wrap(spacing: 10, runSpacing: 8, children: [
         if (ready && words) FilledButton(onPressed: w.composing != null ? null : () => studio.retry(projectId), child: const Text('Escrever o roteiro')),
-        if (!ready && model != null && !waiting) FilledButton.icon(key: const Key('baixar_modelo'), icon: const Icon(Icons.download, size: 20), label: Text('Baixar ${model.name} (${formatBytes(studio.downloader.missing(model.files))})'), onPressed: () => studio.downloadFor(kind)),
+        if (!ready && model != null && !waiting) FilledButton.icon(key: const Key('baixar_modelo'), icon: const Icon(Icons.download, size: 20), label: Text('Baixar ${model.name} (${formatBytes(studio.downloader.missing(model.files))})'), onPressed: () async {
+          if (await acceptTerms(context, ref, [model])) await studio.downloadFor(kind);
+        }),
         if (words && !ready) OutlinedButton(key: const Key('usar_texto'), onPressed: () => studio.retry(projectId, ready: true), child: const Text('Usar meu texto como prompt')),
+        if (kind == ModelKind.voice && !ready) OutlinedButton(key: const Key('sem_vozes'), onPressed: w.locked ? null : () async {
+          await studio.editDraft(projectId, {'speech': false});
+          final p = await studio.db.project(projectId);
+          if (p != null) await studio.generate(projectId, p.draft);
+        }, child: const Text('Gerar sem as falas')),
       ]),
     ]));
+  }
+}
+
+/// Série e duração do próximo vídeo, em cima do campo de escrever.
+class _Ahead extends ConsumerWidget {
+  const _Ahead({required this.ready});
+  final bool ready;
+  static const lengths = {0: 'Automática', 30: '30 segundos', 60: '1 minuto', 120: '2 minutos', 180: '3 minutos', 300: '5 minutos', 480: '8 minutos', 600: '10 minutos', 900: '15 minutos', 1200: '20 minutos'};
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(settingsProvider), save = ref.read(settingsProvider.notifier), list = ref.watch(seriesProvider).value ?? const <Series>[], films = ref.watch(videosProvider).value ?? const <Film>[], now = list.where((s) => s.id == settings['series']).firstOrNull;
+    return Padding(padding: const EdgeInsets.only(bottom: 10), child: Align(alignment: Alignment.centerLeft, child: Wrap(spacing: 8, runSpacing: 8, children: [
+      Choice<String>(key: const Key('serie'), label: 'Série', value: now?.id ?? '', options: {'': 'Nenhuma', for (final s in list) s.id: s.name, '+': 'Nova série'}, details: {for (final s in list) s.id: 'O próximo é o episódio ${films.where((v) => v.params.series == s.id).length + 1}'}, onChanged: (v) async {
+        if (v != '+') return save.set('series', v);
+        final s = await editSeries(context, ref);
+        if (s != null) await save.set('series', s.id);
+      }),
+      if (!ready) Choice<int>(key: const Key('duracao'), label: 'Duração', value: int.tryParse(settings['length'] ?? '') ?? 0, options: lengths, details: const {0: 'Pelo que você escrever'}, onChanged: (v) => save.set('length', '$v')),
+    ])));
   }
 }
