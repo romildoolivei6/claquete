@@ -191,6 +191,60 @@ void main() {
     }
   });
 
+  testWidgets('calendário em janela estreita: o dia abre por cima', (t) async {
+    final (_, c) = await open(t, size: const Size(1100, 700), settings: const {'ready': '1', 'theme': 'light'}, fill: fillAll);
+    c.read(sectionProvider.notifier).open(Section.calendar);
+    await shot(t, '12-estreito');
+    expect(find.byKey(const Key('agendar')), findsNothing);
+    await t.tap(find.byKey(Key('dia_${dayKey(today)}')));
+    await shot(t, '13-estreito-dia');
+    expect(find.byKey(const Key('agendar')), findsOneWidget);
+    await t.tap(find.byKey(const Key('agendar')));
+    await settle(t);
+    await t.enterText(find.byKey(Key('tema_dia_${dayKey(today)}')), 'Meio escrito');
+    await t.tap(find.byTooltip('Fechar'));
+    await settle(t);
+    await t.tap(find.byKey(const Key('agendar')));
+    await settle(t);
+    expect(find.text('Meio escrito'), findsOneWidget, reason: 'o rascunho do tema continua lá');
+  });
+
+  testWidgets('criação que parou: continuar, montar e refazer', (t) async {
+    final png = (await t.runAsync(() => File('assets/teste/cena.png').existsSync() ? File('assets/teste/cena.png').readAsBytes() : Future.value(Uint8List(0))))!;
+    final (b, c) = await open(t, settings: const {'ready': '1', 'theme': 'light'}, fill: (b) async {
+      final id = await b.db.createProject('O Caramelo Voador'), d = plan.withFields({'grade': 'draft', 'notes': ['Cena 2: as cores piscam. Tentei duas vezes; refaça a cena ou mude a descrição dela.']});
+      await b.db.addMessage(id, 'user', 'Um café na chuva');
+      await b.db.saveTask(GenTask(id: 'meio', projectId: id, status: 'failed', error: 'Acabou a memória da placa de vídeo.', request: d, createdAt: 1));
+      b.paths.folder('meio').createSync(recursive: true);
+      for (final f in [b.paths.scene('meio', 0), b.paths.still('meio', 0)]) {
+        File(f).writeAsBytesSync(png);
+      }
+      await b.db.addMessage(id, 'task', '', taskId: 'meio');
+      final v = await addVideo(b, project: id, params: d, w: 512, h: 288);
+      await b.db.saveTask(GenTask(id: v.id, projectId: id, status: 'completed', request: d, createdAt: 2));
+      await b.db.addMessage(id, 'task', '', taskId: v.id);
+    });
+    c.read(openProjectProvider.notifier).open((await t.runAsync(b.db.projects))!.single.id);
+    await shot(t, '14-video-com-aviso');
+    expect(find.byKey(const Key('avisos')), findsOneWidget);
+    expect(find.byKey(const Key('melhorar')), findsOneWidget);
+    await t.tap(find.byKey(const Key('refazer')));
+    await settle(t);
+    await t.enterText(find.byKey(const Key('texto_cena')), 'Um café com leite');
+    await t.tap(find.byKey(const Key('tira_1')));
+    await settle(t);
+    await t.tap(find.byKey(const Key('tira_0')));
+    await settle(t);
+    expect(find.text('Um café com leite'), findsOneWidget, reason: 'o que foi escrito não se perde ao olhar outra cena');
+    await shot(t, '15-refazer');
+    await t.tap(find.text('Voltar'));
+    await settle(t);
+    await t.drag(find.byType(ListView).last, const Offset(0, 500));
+    await shot(t, '16-parou');
+    expect(find.byKey(const Key('continuar_criacao')), findsOneWidget);
+    expect(find.byKey(const Key('montar_prontas')), findsOneWidget);
+  });
+
   testWidgets('biblioteca, modelos e configurações', (t) async {
     final (_, c) = await open(t, fill: fillAll);
     for (final (s, n) in [(Section.videos, '09-videos'), (Section.models, '10-modelos'), (Section.settings, '11-configuracoes')]) {
