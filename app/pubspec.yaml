@@ -31,7 +31,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/fonts/OFL-Barlow.txt
-    - assets/licencas/motores.txt
+    - assets/licencas/
   fonts:
     - family: BarlowCondensed
       fonts:

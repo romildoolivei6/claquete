@@ -8,6 +8,7 @@ import 'package:claquete/data/agenda.dart';
 import 'package:claquete/data/database.dart';
 import 'package:claquete/data/models.dart';
 import 'package:claquete/data/state.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -253,6 +254,12 @@ void main() {
       expect((r.status, r.projectId, r.attempts), ('completed', id, 2));
       expect(calls(), hasLength(1));
     });
+  });
+
+  test('os textos das licenças vão dentro do aplicativo', () async {
+    for (final f in ['motores', 'LGPL-3', 'GPL-3']) {
+      expect((await rootBundle.loadString('assets/licencas/$f.txt')).length, greaterThan(3000));
+    }
   });
 
   group('dados', () {
