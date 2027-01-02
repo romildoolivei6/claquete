@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:claquete/ai/models.dart';
 import 'package:claquete/ai/shots.dart';
 import 'package:claquete/ai/sound.dart';
 import 'package:claquete/ai/writer.dart';
@@ -233,7 +232,7 @@ void main() {
       expect(d.totalSeconds, greaterThan(110));
       // O elenco entra na série, e o próximo episódio usa as mesmas pessoas
       final cast = await s.db.characters('s1');
-      expect(cast.map((x) => x.name), ['Vantor', 'Marina']);
+      expect(cast.map((x) => x.name), ['Vantor', 'Marina'], reason: '${d.cast.map((x) => '${x.name} ${x.createdAt}')} ${cast.map((x) => '${x.name} ${x.createdAt}')}');
       c.read(openProjectProvider.notifier).open(null);
       await s.send('O segundo episódio');
       final d2 = (await s.db.project(c.read(openProjectProvider)!))!.draft;
