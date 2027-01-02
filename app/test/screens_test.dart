@@ -231,9 +231,9 @@ void main() {
     await t.tap(find.byKey(const Key('refazer')));
     await settle(t);
     await t.enterText(find.byKey(const Key('texto_cena')), 'Um café com leite');
-    await t.tap(find.byKey(const Key('tira_1')));
+    await t.tap(find.byKey(const Key('tira_1')).last);
     await settle(t);
-    await t.tap(find.byKey(const Key('tira_0')));
+    await t.tap(find.byKey(const Key('tira_0')).last);
     await settle(t);
     expect(find.text('Um café com leite'), findsOneWidget, reason: 'o que foi escrito não se perde ao olhar outra cena');
     await shot(t, '15-refazer');

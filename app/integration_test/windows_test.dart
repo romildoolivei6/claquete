@@ -100,6 +100,18 @@ void main() {
     }
     await shot('03-roteiro');
 
+    // Mudar o roteiro várias vezes seguidas, com o roteirista aberto: na versão 1.0, o segundo pedido falhava no Windows
+    for (final change in ['deixa a história mais engraçada', 'troca a cena 2 por uma cena na praia, com 2 cenas']) {
+      await send(change);
+      await until(() => ref.read(studioProvider).composing == null, 'mudança no roteiro', s: 900);
+      final bad = (await studio.db.messages(id)).where((m) => m.role == 'error').map((m) => m.content).toList();
+      expect(bad, isEmpty, reason: change);
+    }
+    plan = (await studio.db.project(id))!.draft;
+    say('roteiro mudado: ${plan.scenes.map((s) => s.text).join(' | ')}');
+    if (plan.scenes.length != 2) await studio.editScenes(id, plan.scenes.take(2).toList());
+    plan = (await studio.db.project(id))!.draft;
+
     Future<Film> film(String what, Future<void> Function() go, {int s = 2400}) async {
       final before = (await studio.db.videos()).length, c = Stopwatch()..start();
       await go();
@@ -113,6 +125,15 @@ void main() {
       return (await studio.db.videos()).first;
     }
 
+    // A mesma conferência que o aplicativo faz, e o que ele avisou
+    Future<void> check(Film v, String name) async {
+      final look = await studio.montage.look(studio.device, File(studio.paths.video(v.id)), studio.paths.fresh('conferir'));
+      say('conferência de $name: ${look.frames} quadros, ${look.width}x${look.height}, cor ${look.flicker.toStringAsFixed(1)}, som ${look.sound}, avisos ${v.params.notes}');
+      expect(look.frames, closeTo(v.durationMs * 24 / 1000, 2));
+      expect((look.width, look.height), (v.width, v.height));
+      expect(look.trouble == null || v.params.notes.isNotEmpty, isTrue, reason: 'defeito sem aviso: ${look.trouble}');
+    }
+
     void keep(Film v, String name) => File(studio.paths.video(v.id)).copySync('$shots\\$name.mp4');
 
     // Duas cenas ligadas, curtas, em rascunho
@@ -121,6 +142,7 @@ void main() {
     final first = await film('vídeo de 2 cenas de 2 s', () => key('gerar'));
     expect((first.width, first.height, first.durationMs), (512, 288, 4000));
     keep(first, 'video-roteiro');
+    await check(first, 'roteiro');
     await until(() => find.byKey(Key('video_${first.id}')).evaluate().isNotEmpty, 'cartão');
     await shot('05-pronto');
 
@@ -146,13 +168,24 @@ void main() {
     final withMusic = (await studio.changeMusic(first, music.path))!;
     say('trilha trocada em ${clock.elapsed.inSeconds} s');
     keep(withMusic, 'video-trilha');
+    await check(withMusic, 'trilha');
 
     // Cancelar encerra o motor
     unawaited(studio.generate(id, plan.withFields({'seconds': 2, 'grade': 'draft'})));
-    await until(() => ref.read(studioProvider).generating != null && ref.read(studioProvider).progress.fraction > 0.02, 'nova criação', s: 300);
+    await until(() => ref.read(studioProvider).scene == 2 && ref.read(studioProvider).progress.fraction > 0.52, 'segunda cena da nova criação', s: 2400);
     await key('cancelar');
     await until(() => !ref.read(studioProvider).busy, 'cancelamento', s: 20);
     expect((await Process.run('tasklist', [])).stdout.toString(), isNot(contains('sd-cli')));
+
+    // A primeira cena ficou guardada: continuar cria só a segunda
+    final stopped = (await studio.db.tasks()).first;
+    expect(studio.finishedScenes(stopped), [0]);
+    await until(() => find.byKey(const Key('continuar_criacao')).evaluate().isNotEmpty, 'cartão de continuar');
+    await shot('06b-parou');
+    final resumed = await film('continuação da cena que faltava', () => key('continuar_criacao'));
+    expect(resumed.params.scenes.length, 2);
+    keep(resumed, 'video-continuado');
+    await check(resumed, 'continuado');
 
     // Calendário: marcar pela tela e deixar o aplicativo criar sozinho
     await key('ir_calendar');
@@ -180,6 +213,7 @@ void main() {
     final scheduled = (await studio.db.video(run!.videoId))!;
     say('vídeo do calendário em ${clock.elapsed.inSeconds} s: ${scheduled.title}, ${scheduled.width}x${scheduled.height}');
     keep(scheduled, 'video-calendario');
+    await check(scheduled, 'calendario');
     await tap(find.text('Hoje'));
     await shot('09-calendario-pronto');
 

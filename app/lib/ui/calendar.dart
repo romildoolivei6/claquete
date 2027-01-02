@@ -77,7 +77,7 @@ class _CalendarViewState extends ConsumerState<CalendarView> {
     final plans = ref.watch(plansProvider).value ?? const <Plan>[], runs = {for (final r in ref.watch(runsProvider).value ?? const <Run>[]) '${r.planId} ${r.day}': r}, cells = monthGrid(_month.year, _month.month), line = BorderSide(color: context.colors.outlineVariant);
     return LayoutBuilder(builder: (context, room) {
     // Em janela estreita, o dia abre por cima do calendário, para os quadrados não ficarem apertados.
-    final narrow = room.maxWidth < 1000, panel = SizedBox(width: 372, child: Material(elevation: narrow ? 8 : 0, color: context.colors.surfaceContainerLow, shape: Border(left: line), child: _writing && _days.isNotEmpty
+    final narrow = room.maxWidth < 1120, panel = SizedBox(width: 372, child: Material(elevation: narrow ? 8 : 0, color: context.colors.surfaceContainerLow, shape: Border(left: line), child: _writing && _days.isNotEmpty
           ? PlanForm(key: ValueKey('${_editing?.id}'), days: _days.toList()..sort(), plan: _editing, drafts: _drafts, onDone: _close)
           : _many ? _many0(context) : _day(context, _days.first, plans, runs, narrow)));
     final month = Padding(padding: EdgeInsets.fromLTRB(narrow ? 18 : 28, 22, narrow ? 14 : 20, 20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -163,7 +163,7 @@ class _Cell extends StatelessWidget {
           Container(width: 24, height: 22, alignment: Alignment.center, decoration: today ? const BoxDecoration(color: amber, borderRadius: BorderRadius.all(Radius.circular(5))) : null, child: Text('${d.day}', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: today ? const Color(0xFF1D1503) : faded || past ? context.colors.onSurfaceVariant : null))),
           for (final p in list.take(show)) Builder(builder: (context) {
             final (icon, color) = _look(context, runs['${p.id} ${dayKey(d)}'], past);
-            return SizedBox(height: 20.0 * lines, child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Padding(padding: const EdgeInsets.only(top: 3), child: Icon(icon, size: 13, color: color)), const SizedBox(width: 4), Expanded(child: Text('${p.time} ${p.theme}', maxLines: lines, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, height: 1.3)))]));
+            return SizedBox(height: 20.0 * lines, child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Padding(padding: const EdgeInsets.only(top: 3), child: Icon(icon, size: 13, color: color)), const SizedBox(width: 4), Expanded(child: Text(box.maxWidth > 118 ? '${p.time} ${p.theme}' : p.theme, maxLines: lines, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, height: 1.3)))]));
           }),
           if (list.length > show) SizedBox(height: 18, child: Text(show == 0 ? '${list.length}' : 'mais ${list.length - show}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: context.colors.onSurfaceVariant))),
         ]);
