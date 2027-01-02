@@ -765,6 +765,18 @@ class Studio extends Notifier<Work> {
     return generate(t.projectId, t.request.withFields({'redo': done.isEmpty && !_hasShots(t.id) ? null : {'video': t.id, 'map': {for (final i in done) '$i': i}, 'shots': true}}));
   }
 
+  /// Um episódio pode levar dias. Se o computador reiniciou no meio, continua sozinho, desde que a última tentativa tenha avançado.
+  Future<void> resumeInterrupted() async {
+    if (!ref.mounted || _setting('auto_resume') == '0' || state.locked || state.downloading) return;
+    final t = (await db.tasks()).firstOrNull;
+    if (t == null || t.status != 'failed' || t.error != AppDatabase.closedMidway || await db.project(t.projectId) == null) return;
+    if ((await db.runs()).any((r) => r.projectId == t.projectId && r.status == 'retry')) return; // o calendário cuida
+    final kept = t.request.kept.length, now = finishedScenes(t).length;
+    if (now <= kept && !_hasShots(t.id)) return;
+    await db.addMessage(t.projectId, 'assistant', 'O Claquete fechou no meio da criação de "${t.request.title}". Continuei de onde parou.');
+    unawaited(resume(t));
+  }
+
   /// Monta um vídeo só com as cenas que ficaram prontas.
   Future<Film?> joinFinished(GenTask t) {
     final done = finishedScenes(t);

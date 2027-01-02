@@ -58,4 +58,6 @@ Os modelos são baixados do Hugging Face e não fazem parte do instalador.
 Wan 2.2 TI2V 5B (Alibaba), FastWan 2.2 (Hao AI Lab, FastVideo), UMT5-XXL (Google): Apache License 2.0.
 TAEHV (Ollin Boer Bohan): MIT License.
 Gemma 4 (Google): Apache License 2.0.
+FLUX.2 Klein 4B (Black Forest Labs), Qwen3 4B e Qwen3-TTS (Alibaba): Apache License 2.0.
+MiniMax H3 e HyperFlow H3 Flash (MiniMax, VideoRebirth, Pruna AI): MiniMax H3 Community License Agreement. "MiniMax H3" aparece na tela quando ele é usado. Esta licença não vale na União Europeia, no Reino Unido, na Coreia do Sul nem nos Estados Unidos. Texto completo: https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE
 Qwen 3.5 (Alibaba): Apache License 2.0.

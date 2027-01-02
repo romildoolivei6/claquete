@@ -89,6 +89,9 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
           Expanded(child: Text('Cria a mesma cena curta no processador e na placa, compara os quadros, com as cores, e escolhe o mais rápido. Leva alguns minutos.', style: muted)),
         ]),
       ]),
+      part('Criação', [
+        toggle('continuar_sozinho', 'Continuar sozinho depois de reiniciar', 'Se o computador desligar no meio de um vídeo, a criação segue de onde parou ao abrir o Claquete.', s['auto_resume'] != '0', (v) => save.set('auto_resume', v ? '1' : '0')),
+      ]),
       part('Calendário', [
         toggle('abrir_com_windows', 'Abrir junto com o Windows', 'O Claquete fica ao lado do relógio, sem abrir a janela.', _startup ?? false, _startup == null ? null : (v) async {
           final now = await Native.startup(v);
@@ -101,7 +104,7 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
         toggle('salvar_sozinho', 'Salvar os vídeos do calendário na pasta', 'Uma cópia vai para a pasta de vídeos salvos.', s['auto_save'] != '0', (v) => save.set('auto_save', v ? '1' : '0')),
       ]),
       part('Modelos de IA', [
-        for (final (k, name) in [(ModelKind.video, 'Vídeo'), (ModelKind.text, 'Roteiros')]) Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(children: [SizedBox(width: 90, child: Text(name, style: const TextStyle(fontWeight: FontWeight.w600))), Expanded(child: Text(studio.active(k)?.name ?? 'Nenhum baixado', style: muted))])), const SizedBox(height: 8),
+        for (final k in ModelKind.values) Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(children: [SizedBox(width: 150, child: Text(k.label, style: const TextStyle(fontWeight: FontWeight.w600))), Expanded(child: Text(studio.active(k)?.name ?? 'Nenhum baixado', style: muted))])), const SizedBox(height: 8),
         OutlinedButton(onPressed: () => ref.read(sectionProvider.notifier).open(Section.models), child: const Text('Ver todos os modelos')),
       ]),
       part('Pastas', [
@@ -124,7 +127,7 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
         ]),
       ]),
       part('Atalhos do teclado', [
-        for (final (k, t) in const [('Enter', 'Enviar a mensagem'), ('Shift + Enter', 'Pular linha'), ('Ctrl + Enter', 'Gerar o vídeo da conversa'), ('Ctrl + N', 'Novo vídeo'), ('Ctrl + 1 a 4', 'Conversa, Calendário, Meus vídeos e Modelos'), ('Ctrl + ,', 'Configurações'), ('Ctrl + clique', 'Marcar vários dias no calendário')])
+        for (final (k, t) in const [('Enter', 'Enviar a mensagem'), ('Shift + Enter', 'Pular linha'), ('Ctrl + Enter', 'Gerar o vídeo da conversa'), ('Ctrl + N', 'Novo vídeo'), ('Ctrl + 1 a 5', 'Conversa, Séries, Calendário, Meus vídeos e Modelos'), ('Ctrl + ,', 'Configurações'), ('Ctrl + clique', 'Marcar vários dias no calendário')])
           Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(children: [SizedBox(width: 150, child: Text(k, style: const TextStyle(fontWeight: FontWeight.w600))), Expanded(child: Text(t))])),
       ]),
       part('Ajuda', [
@@ -132,11 +135,11 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
       ]),
       part('Sobre', [
         Text('Claquete ${ref.read(bootProvider).version}', style: const TextStyle(fontWeight: FontWeight.w600)), const SizedBox(height: 4),
-        Text('Os vídeos são criados por inteligência artificial neste computador. Ao publicar, diga que a imagem é gerada por IA quando a rede pedir.', style: muted), const SizedBox(height: 10),
+        Text('Os vídeos são criados por inteligência artificial neste computador. Ao publicar, diga que a imagem e as vozes são geradas por IA. O MiniMax H3, quando usado, tem licença própria e exige esse aviso.', style: muted), const SizedBox(height: 10),
         const Text('Privacidade', style: TextStyle(fontWeight: FontWeight.w600)), const SizedBox(height: 2),
         Text('O Claquete não tem conta, anúncio nem rastreamento. Ideias, roteiros e vídeos ficam só neste computador. A internet é usada apenas para baixar os modelos, do site Hugging Face.', style: muted), const SizedBox(height: 10),
         const Text('Direitos', style: TextStyle(fontWeight: FontWeight.w600)), const SizedBox(height: 2),
-        Text('Use fotos e músicas suas ou com autorização. Não crie vídeos que enganem sobre pessoas reais. O resultado pode, por acaso, lembrar obras existentes: assista antes de publicar. O aplicativo não cobra nem limita o uso dos vídeos.', style: muted), const SizedBox(height: 12),
+        Text('Use fotos, músicas e vozes suas ou com autorização. Não crie vídeos que enganem sobre pessoas reais, nem imite a voz de alguém sem permissão. O resultado pode, por acaso, lembrar obras existentes: assista antes de publicar. O aplicativo não cobra nem limita o uso dos vídeos.', style: muted), const SizedBox(height: 12),
         Wrap(spacing: 8, children: [
           OutlinedButton.icon(key: const Key('diagnostico'), icon: const Icon(Icons.copy, size: 18), label: const Text('Copiar o diagnóstico'), onPressed: () => _copyReport(studio)),
           TextButton(onPressed: () => showLicensePage(context: context, applicationName: 'Claquete', applicationVersion: ref.read(bootProvider).version), child: const Text('Licenças')),
@@ -147,10 +150,12 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
 }
 
 const _help = [
-  ('Por que demora tanto?', 'Cada quadro é desenhado aqui, sem servidor. Uma placa de vídeo dedicada é dezenas de vezes mais rápida que o processador. Para testar uma ideia, use a qualidade Rascunho e cenas de 2 ou 3 segundos.'),
-  ('O personagem muda de uma cena para outra', 'Cada cena é criada separada. Descreva o personagem do mesmo jeito em todas, com cor, roupa e idade, ou ligue a opção de continuar cada cena de onde a anterior parou.'),
+  ('Por que demora tanto?', 'Cada quadro é desenhado aqui, sem servidor. Uma placa de vídeo dedicada é dezenas de vezes mais rápida que o processador. Em um computador mais simples, a qualidade é a mesma e o tempo é maior: um episódio pode levar dias. Dá para fechar e continuar depois.'),
+  ('Como fazer um episódio sem esperar tanto?', 'Antes de gerar, toque em ver as imagens e ouvir as vozes: o que você aprova ali é aproveitado na filmagem. Para testar a história, use a prévia rápida. E, se a imagem puder ficar parada com a câmera em movimento, escolha Imagem: Fotográfico.'),
+  ('Como faço alguém falar?', 'No modo Criar a ideia, o roteirista escreve as falas. Se você já tem o roteiro, escreva o nome e dois-pontos antes da fala, como em "Helena (com medo): Tem alguém aí?". Para contar a história de fora da cena, use Narrador.'),
+  ('A boca acompanha a fala?', 'Com o MiniMax H3, sim: ele cria a imagem e a voz juntas. Com os modelos Wan, a voz é gravada à parte e o movimento da boca é só parecido.'),
+  ('Como manter o mesmo personagem na série toda?', 'Crie a série em Séries e elenco. O rosto e a voz de cada personagem ficam guardados e valem para todos os episódios. Para isso, baixe também o modelo de imagem.'),
   ('As cores piscam ou a imagem sai estranha', 'O Claquete confere cada cena e tenta de novo quando vê cores piscando, imagem preta ou parada. Se ainda sair assim, ele avisa: refaça a cena ou mude a descrição.'),
-  ('O vídeo pode ter voz?', 'Não. O modelo cria só imagens. Você pode pôr uma música sua como trilha.'),
-  ('Cancelei ou a luz caiu no meio', 'As cenas prontas ficam guardadas por 30 dias. Abra a conversa e toque em criar as que faltam.'),
+  ('Cancelei ou a luz caiu no meio', 'O que ficou pronto é guardado por 30 dias. Se o computador reiniciou, a criação continua sozinha ao abrir o Claquete. Se você cancelou, abra a conversa e toque em criar as que faltam.'),
   ('O calendário funciona com o computador desligado?', 'Não. Se o computador estiver desligado na hora, o vídeo mais recente é criado quando o Claquete abrir.'),
 ];

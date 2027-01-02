@@ -63,7 +63,7 @@ void main() {
     test('lê a resposta do roteirista, mesmo bagunçada', () {
       final d = parsePlan('**Título:** A Carta\nPersonagem: Ana | 30 anos, ruiva | suave\n**Cena 1:** Ana lê uma carta.\n**Prompt 1:** Cinematic film, Ana reads a letter\nFala: **Ana** (triste): "Ele nunca voltou."\nFala: Narrador: Ela sabia.\nCena 2: Ana sai na chuva.\nPrompt 2: Ana walks in the rain', const Draft())!;
       expect(d.scenes.map((s) => s.lines.map((l) => '${l.who}|${l.tone}|${l.text}').toList()), [['Ana|triste|Ele nunca voltou.', 'Narrador||Ela sabia.'], <String>[]]);
-      expect(d.cast.map((c) => c.name), ['Ana', 'Narrador']);
+      expect(d.cast.map((c) => (c.name, c.look, c.voice)), [('Ana', '30 anos, ruiva', 'suave'), ('Narrador', '', '')]);
       expect(parsePlan(formatPlan(d), const Draft())!.toJson(), d.toJson(), reason: 'o que o aplicativo escreve ele mesmo lê');
     });
     test('números e horas são falados por extenso', () {
@@ -232,7 +232,7 @@ void main() {
       expect(d.totalSeconds, greaterThan(110));
       // O elenco entra na série, e o próximo episódio usa as mesmas pessoas
       final cast = await s.db.characters('s1');
-      expect(cast.map((x) => x.name), ['Vantor', 'Marina'], reason: '${d.cast.map((x) => '${x.name} ${x.createdAt}')} ${cast.map((x) => '${x.name} ${x.createdAt}')}');
+      expect(cast.map((x) => x.name), ['Vantor', 'Marina']);
       c.read(openProjectProvider.notifier).open(null);
       await s.send('O segundo episódio');
       final d2 = (await s.db.project(c.read(openProjectProvider)!))!.draft;

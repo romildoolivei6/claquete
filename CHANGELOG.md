@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.0.0
+
+- Falas: cada personagem tem voz própria, criada a partir de uma descrição, e o narrador também
+- Vídeos longos: episódios de até 20 minutos, com a história planejada em partes e escrita em blocos de cenas
+- Séries e elenco: o rosto e a voz dos personagens são os mesmos em todas as cenas e episódios, e o roteirista sabe o que aconteceu antes
+- Modelo de imagem FLUX.2 Klein: cada plano começa de uma imagem em alta definição, com o rosto do personagem
+- Modelo de vídeo MiniMax H3: imagem, vozes e som do lugar juntos, com a boca acompanhando a fala
+- A qualidade é sempre a melhor. Um computador mais simples demora mais, e a imagem não piora
+- Ensaio: ver as imagens e ouvir as vozes antes de filmar. A filmagem aproveita tudo
+- Modo fotográfico: imagens em alta qualidade com movimento de câmera, para episódios longos sem placa de vídeo
+- Cenas em planos, com cortes entre as falas e a câmera perto de quem fala
+- Legenda em arquivo separado ou gravada na imagem. A trilha abaixa quando alguém fala
+- Dá para colar um roteiro inteiro, com personagens, cenas e falas
+- Se o computador reiniciar no meio, a criação continua sozinha
+
 ## 1.1.0
 
 - As cenas prontas não se perdem mais: se a criação parar, dá para continuar dali, montar só com as prontas ou começar do zero

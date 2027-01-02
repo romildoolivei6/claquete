@@ -1,0 +1,35 @@
+diff --git a/tools/mtmd/mtmd-helper-gen.cpp b/tools/mtmd/mtmd-helper-gen.cpp
+index a3fb461..0d3fa24 100644
+--- a/tools/mtmd/mtmd-helper-gen.cpp
++++ b/tools/mtmd/mtmd-helper-gen.cpp
+@@ -266,8 +266,19 @@ public:
+             return va;
+         };
+ 
++        // Claquete: "<|voice|>description<|/voice|>text" carries the voice-design instruction, a user turn before the speech
++        std::string speech(inp->prompt, inp->prompt_len), instruct;
++        const std::string v_open = "<|voice|>", v_close = "<|/voice|>";
++        if (speech.rfind(v_open, 0) == 0) {
++            const size_t end = speech.find(v_close);
++            if (end != std::string::npos) {
++                instruct = speech.substr(v_open.size(), end - v_open.size());
++                speech   = speech.substr(end + v_close.size());
++            }
++        }
++
+         // upstream chat wrap, then slices: [0:3] role, [3:-5] utterance body
+-        const std::string full = "<|im_start|>assistant\n" + std::string(inp->prompt, inp->prompt_len) +
++        const std::string full = "<|im_start|>assistant\n" + speech +
+                                   "<|im_end|>\n<|im_start|>assistant\n";
+         auto tokenize = [&](const std::string & text) {
+             std::vector<llama_token> tokens(text.size() + 16);
+@@ -296,6 +307,9 @@ public:
+         }
+ 
+         std::vector<std::vector<float>> prompt;
++        if (!instruct.empty()) {
++            for (llama_token t : tokenize("<|im_start|>user\n" + instruct + "<|im_end|>\n")) prompt.push_back(row(t));
++        }
+         for (int i = 0; i < 3; i++) prompt.push_back(row(ids[(size_t) i]));
+         prompt.push_back(sum_row(tts_pad, c_think));
+         prompt.push_back(sum_row(tts_pad, c_think_b));

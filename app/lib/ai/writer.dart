@@ -203,7 +203,7 @@ Draft keepOthers(Draft old, Draft now, String request) {
 
 String _clean(String s) => s.replaceAll(RegExp(r'^[*_#"“\s]+|[*_"”\s]+$'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
 
-final _label = RegExp(r'^[\W_]*(t[íi]tulo|personagens?|parte|cena|prompt|falas?|narra[çc][ãa]o|narrador[a]?)\s*(\d{1,3})?\b[\W_]*?[:\-–|][*\s]*(.*)$', caseSensitive: false);
+final _label = RegExp(r'^[\W_]*(t[íi]tulo|personage(?:m|ns)|parte|cena|prompt|falas?|narra[çc][ãa]o|narrador[a]?)\s*(\d{1,3})?\b[\W_]*?[:\-–|][*\s]*(.*)$', caseSensitive: false);
 
 /// "Vantor (sério): Feche a porta." Nulo quando a linha não é uma fala.
 Line? parseLine(String s) {

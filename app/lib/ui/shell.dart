@@ -28,6 +28,7 @@ class _ShellState extends ConsumerState<Shell> {
       final studio = ref.read(studioProvider.notifier);
       await studio.refreshGpus();
       await studio.checkCard();
+      await studio.resumeInterrupted();
       if (mounted) studio.watchCalendar();
     });
   }

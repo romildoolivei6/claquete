@@ -73,9 +73,11 @@ class AppDatabase {
        voice_prompt TEXT NOT NULL, seed INTEGER NOT NULL, created_at INTEGER NOT NULL)''',
   ];
 
+  static const closedMidway = 'O aplicativo foi fechado durante a criação.';
+
   /// Arruma o que ficou da execução anterior. O vídeo do calendário interrompido é tentado de novo uma vez; se cair outra, espera a pessoa.
   Future<void> cleanUp() async {
-    await db.update('tasks', {'status': 'failed', 'error': 'O aplicativo foi fechado durante a criação.'}, where: "status = 'generating'");
+    await db.update('tasks', {'status': 'failed', 'error': closedMidway}, where: "status = 'generating'");
     await db.update('runs', {'status': 'failed', 'error': 'O computador ou o aplicativo fechou no meio da criação, duas vezes seguidas. Parei de insistir. Toque em Tentar de novo quando quiser.'}, where: "status = 'running' AND attempts >= 2");
     await db.update('runs', {'status': 'retry'}, where: "status = 'running'");
   }
