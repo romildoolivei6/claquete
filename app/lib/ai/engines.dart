@@ -201,7 +201,9 @@ class Montage {
   /// Junta [count] quadros em uma cena sem som, a partir de [start]: os anteriores só servem para a imagem se acomodar.
   /// Sai em [size], na proporção exata do formato: sobra da borda é cortada e a imagem é ampliada.
   Future<void> scene(Device d, Directory frames, File to, Directory work, {required int start, required int count, required (int, int) from, required (int, int) size}) async {
-    final (w, h) = size, (iw, ih) = from, cw = min(iw, ih * w ~/ h) ~/ 2 * 2, ch = min(ih, iw * h ~/ w) ~/ 2 * 2;
+    final (w, h) = size;
+    final (iw, ih) = from;
+    final cw = min(iw, ih * w ~/ h) ~/ 2 * 2, ch = min(ih, iw * h ~/ w) ~/ 2 * 2;
     for (final c in _codec != null ? [_codec!] : _h264.keys) {
       try {
         await _ff(d, ['-framerate', '$fps', '-start_number', '$start', '-i', '${frames.path}${Platform.pathSeparator}q_%04d.png', '-frames:v', '$count', ..._h264[c]!, '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
