@@ -1,7 +1,7 @@
 import subprocess,time,json,urllib.request as u,base64,os,wave,sys
 S='/tmp/saida/'; os.makedirs(S,exist_ok=True); M='/tmp/mod/'
 def servidor(m,mm):
-    p=subprocess.Popen(['/tmp/mot/texto/llama-server','-m',M+m,'--mmproj',M+mm,'-t','4','--port','8099','-c','8192','-np','1','--device','none'],stdout=open('/tmp/s.log','a'),stderr=subprocess.STDOUT)
+    p=subprocess.Popen(['/tmp/ll/llama-server','-m',M+m,'--mmproj',M+mm,'-t','4','--port','8099','-c','8192','-np','1','--device','none'],stdout=open('/tmp/s.log','a'),stderr=subprocess.STDOUT)
     for _ in range(240):
         try: u.urlopen('http://127.0.0.1:8099/health',timeout=2); return p
         except Exception: time.sleep(.5)
