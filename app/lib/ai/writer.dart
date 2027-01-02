@@ -435,13 +435,14 @@ String numberWords(int n) {
 
 /// O texto do jeito que se fala: números, horas, dinheiro e abreviações por extenso.
 String spoken(String s) {
-  String feminine(int n) => numberWords(n).replaceAll(RegExp(r'\bum\b'), 'uma').replaceAll(RegExp(r'\bdois\b'), 'duas');
+  String feminine(int n) => numberWords(n).replaceAll(RegExp(r'\bum\b'), 'uma').replaceAll(RegExp(r'\bdois\b'), 'duas').replaceAllMapped(RegExp(r'(\w+)entos\b'), (m) => '${m[1]}entas');
   for (final (a, b) in const [('Dr.', 'Doutor'), ('Dra.', 'Doutora'), ('Sr.', 'Senhor'), ('Sra.', 'Senhora'), ('nº', 'número'), ('etc.', 'etcétera'), ('km/h', 'quilômetros por hora')]) {
     s = s.replaceAll(RegExp('(?<![\\p{L}])${RegExp.escape(a)}', unicode: true), b);
   }
   s = s.replaceAllMapped(RegExp(r'\b(\d{1,2})(?:h|:)(\d{2})\b'), (m) => '${feminine(int.parse(m[1]!))}${m[2] == '00' ? ' ${int.parse(m[1]!) == 1 ? 'hora' : 'horas'}' : ' e ${numberWords(int.parse(m[2]!))}'}')
       .replaceAllMapped(RegExp(r'\b(\d{1,2})h\b'), (m) => '${feminine(int.parse(m[1]!))} ${int.parse(m[1]!) == 1 ? 'hora' : 'horas'}')
       .replaceAllMapped(RegExp(r'R\$\s?(\d{1,3}(?:\.\d{3})*|\d+)(?:,(\d{2}))?'), (m) => '${numberWords(int.parse(m[1]!.replaceAll('.', '')) % 1000000)} ${m[1] == '1' ? 'real' : 'reais'}${m[2] == null || m[2] == '00' ? '' : ' e ${numberWords(int.parse(m[2]!))} centavos'}')
+      .replaceAllMapped(RegExp(r'\b(\d{1,6})(?= (?:horas?|vez(?:es)?|pessoas?|semanas?|noites?|manhãs?|tardes?|meninas?|mulheres?|crianças?|casas?|cartas?|portas?|chaves?|ruas?|cidades?|palavras?|mortes?|vidas?|filhas?|irmãs?|amigas?|balas?|perguntas?|partes?|fotos?|pistas?|salas?)\b)'), (m) => feminine(int.parse(m[1]!)))
       .replaceAllMapped(RegExp(r'\b(\d+),(\d+)'), (m) => '${numberWords(int.parse(m[1]!) % 1000000)} vírgula ${numberWords(int.parse(m[2]!) % 1000000)}')
       .replaceAllMapped(RegExp(r'\b\d{1,3}(?:\.\d{3})+\b|\b\d{1,6}\b'), (m) => numberWords(int.parse(m[0]!.replaceAll('.', '')) % 1000000));
   return s.replaceAll('%', ' por cento').replaceAll('&', ' e ').replaceAll(RegExp(r'\s+'), ' ').trim();

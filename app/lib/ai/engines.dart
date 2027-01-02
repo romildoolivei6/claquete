@@ -599,9 +599,3 @@ class VoiceEngine extends LocalServer {
     return _speak({'input': text, 'seed': seed, 'speaker_ref_b64': base64Encode(await sample.readAsBytes()), if (said.isNotEmpty) 'speaker_ref_text': said});
   }
 }
-
-/// Uma fala tem o tamanho certo para o texto? Fora disso, a voz se perdeu: cortou, repetiu ou ficou muda.
-bool plausible(Wav w, String text) {
-  final letters = text.replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '').length, pace = letters / max(0.1, w.seconds);
-  return !w.silent && (letters < 12 ? w.seconds < 4 : pace > 5 && pace < 26);
-}

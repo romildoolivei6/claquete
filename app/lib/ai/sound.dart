@@ -252,3 +252,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 ${[for (final c in captions(cues)) 'Dialogue: 0,${time(c.at)},${time(c.end)},Fala,,0,0,0,,${(h > w ? c.text : _twoLines(c.text).join(r'\N')).replaceAll(RegExp(r'[{}]'), '')}'].join('\n')}
 ''';
 }
+
+/// Uma fala tem o tamanho certo para o texto? Fora disso, a voz se perdeu: cortou, repetiu ou ficou muda.
+bool plausible(Wav w, String text) {
+  final letters = text.replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '').length, pace = letters / max(0.1, w.seconds);
+  return !w.silent && (letters < 12 ? w.seconds < 4 : pace > 5 && pace < 26);
+}

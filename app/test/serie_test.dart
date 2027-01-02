@@ -69,7 +69,7 @@ void main() {
     });
     test('números e horas são falados por extenso', () {
       expect(spoken('Era 23 de agosto, às 21h45, e faltavam R\$ 1.250,50.'), 'Era vinte e três de agosto, às vinte e uma e quarenta e cinco, e faltavam mil duzentos e cinquenta reais e cinquenta centavos.');
-      expect(spoken('O Dr. Silva tem 100% de certeza: 2 horas'), 'O Doutor Silva tem cem por cento de certeza: dois horas');
+      expect(spoken('O Dr. Silva tem 100% de certeza: 2 horas'), 'O Doutor Silva tem cem por cento de certeza: duas horas');
       expect([0, 19, 21, 100, 101, 1000, 2100, 15342].map(numberWords), ['zero', 'dezenove', 'vinte e um', 'cem', 'cento e um', 'mil', 'dois mil e cem', 'quinze mil trezentos e quarenta e dois']);
     });
   });
@@ -203,7 +203,7 @@ void main() {
       final id = c.read(openProjectProvider)!;
       await s.rehearse(id, (await s.db.project(id))!.draft);
       final d = (await s.db.project(id))!.draft, images = log('imagens.txt').length;
-      expect((s.rehearsed(d, 0) != null, s.rehearsed(d, 1) != null, s.recorded(d, d.scenes[0].lines[1]) != null), (true, true, true), reason: '${(await s.db.messages(id)).last.content}');
+      expect((s.rehearsed(d, 0) != null, s.rehearsed(d, 1) != null, s.recorded(d, d.scenes[0].lines[1]) != null), (true, true, true), reason: (await s.db.messages(id)).last.content);
       expect(images, 4, reason: 'dois rostos e duas cenas');
       final v = await s.generate(id, d);
       expect(v, isNotNull);
