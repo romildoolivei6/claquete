@@ -1,0 +1,12 @@
+name: Juntar
+on: { push: { branches: [juntar] } }
+permissions: { contents: write, actions: read }
+jobs:
+  j:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: /tmp/t, merge-multiple: true, run-id: 53267709049, github-token: "${{ github.token }}", pattern: "p-*" }
+      - run: |
+          ls /tmp/t; mkdir /tmp/r && cd /tmp/r && git init -q -b vitrine-extra && cp /tmp/t/*.png . && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm cenas
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" vitrine-extra
