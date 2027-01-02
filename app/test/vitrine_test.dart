@@ -18,7 +18,7 @@ import 'package:material_ui/material_ui.dart';
 import 'helpers.dart';
 
 const ask = 'Um cachorro caramelo que põe uma capa vermelha e vira o super-herói do bairro, em 3 cenas';
-const hero = Draft(title: 'O Caramelo Voador', seconds: 3, grade: Grade.draft, seed: 7, scenes: [
+const hero = Draft(title: 'O Caramelo Voador', seconds: 3, grade: Grade.standard, seed: 7, scenes: [
   Scene('Um cachorro caramelo põe uma capa vermelha no quintal, de manhã.', 'x'), Scene('Ele corre pela rua do bairro, com a capa voando.', 'x'), Scene('Os vizinhos aplaudem enquanto o sol se põe.', 'x'),
 ]);
 
@@ -61,8 +61,11 @@ void main() {
 
   final now = DateTime.now(), today = DateTime(now.year, now.month, now.day);
   DateTime plus(int n) => DateTime(today.year, today.month, today.day + n);
-  Future<Film> film(Boot b, String title, List<String> scenes, {String project = '', Draft d = hero, int w = 512, int h = 288, int took = 620, int daysAgo = 0}) async {
-    final v = Film(id: newId(), title: title, projectId: project, durationMs: d.totalSeconds * 1000, width: w, height: h, model: 'Wan 2.2 Rápido', params: d.withFields({'title': title}), size: d.totalSeconds * 810000, tookS: took, createdAt: nowMs() - daysAgo * 86400000);
+  Future<Film> film(Boot b, String title, List<String> scenes, {String project = '', Draft d = hero, int w = 1280, int h = 720, int took = -1, int daysAgo = 0}) async {
+    final probe = containerFor(b);
+    if (took < 0) took = probe.read(studioProvider.notifier).estimateSeconds(d);
+    probe.dispose();
+    final v = Film(id: newId(), title: title, projectId: project, durationMs: d.totalSeconds * 1000, width: w, height: h, model: 'Wan 2.2 Rápido', params: d.withFields({'title': title}), size: d.totalSeconds * 1700000, tookS: took, createdAt: nowMs() - daysAgo * 86400000);
     b.paths.folder(v.id).createSync(recursive: true);
     File(b.paths.cover(v.id)).writeAsBytesSync(pic(scenes.first));
     File(b.paths.video(v.id)).writeAsStringSync('x');
@@ -96,7 +99,7 @@ void main() {
       }
       if (tall) {
         final boat = hero.withFields({'shape': 'tall', 'style': 'Aquarela'}).withScenes(const [Scene('Um barquinho de papel branco flutua em uma poça azul.', 'x')]);
-        final v = await film(b, 'Barco de papel', ['barco-de-papel'], project: id, d: boat, w: 378, h: 672, took: 300);
+        final v = await film(b, 'Barco de papel', ['barco-de-papel'], project: id, d: boat, w: 720, h: 1280);
         await b.db.addMessage(id, 'user', 'Um barquinho de papel em uma poça azul, em aquarela, em pé, 1 cena');
         await b.db.saveTask(GenTask(id: v.id, projectId: id, status: 'completed', request: boat, createdAt: 1));
         await b.db.addMessage(id, 'task', '', taskId: v.id);
@@ -104,9 +107,9 @@ void main() {
       if (library) {
         for (final (i, x) in [('Semente', 'semente'), ('Floresta ao amanhecer', 'floresta'), ('Rua à noite', 'rua-a-noite'), ('O farol', 'formato-deitado'), ('A vida das abelhas', 'abelhas'), ('Café na chuva', 'cafe-na-chuva')].indexed) {
           await b.db.createProject(x.$1);
-          await film(b, x.$1, [x.$2, x.$2], daysAgo: 7 - i, d: hero.withScenes(hero.scenes.take(2).toList()), took: 400 + i * 15);
+          await film(b, x.$1, [x.$2, x.$2], daysAgo: 7 - i, d: hero.withScenes(hero.scenes.take(2).toList()));
         }
-        if (!tall) await film(b, 'Barco de papel', ['barco-de-papel'], d: hero.withFields({'shape': 'tall'}), w: 378, h: 672, daysAgo: 1);
+        if (!tall) await film(b, 'Barco de papel', ['barco-de-papel'], d: hero.withFields({'shape': 'tall'}), w: 720, h: 1280, daysAgo: 1);
       }
       if (done) {
         final v = await film(b, 'O Caramelo Voador', three, project: id);
@@ -170,7 +173,7 @@ void main() {
   photo('cq-pronto-escuro', (t) => open(t, theme: 'dark', done: true));
   photo('cq-conversa-escura', (t) async {
     await open(t, theme: 'dark', tall: true, library: true);
-    await t.drag(find.byType(ListView).last, const Offset(0, 250));
+    await t.drag(find.byType(ListView).last, const Offset(0, 130));
   });
   photo('cq-refazer', (t) async {
     await open(t, done: true);
