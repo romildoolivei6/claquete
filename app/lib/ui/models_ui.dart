@@ -75,7 +75,8 @@ class SetupScreen extends ConsumerStatefulWidget {
 }
 
 class _SetupScreenState extends ConsumerState<SetupScreen> {
-  var _withText = true;
+  var _withText = true, _withCast = true;
+  AiModel? _video;
   void _enter() => ref.read(settingsProvider.notifier).set('ready', '1');
 
   @override
@@ -88,24 +89,36 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   Widget build(BuildContext context) {
     ref.watch(settingsProvider);
     final w = ref.watch(studioProvider), studio = ref.read(studioProvider.notifier), d = studio.device, muted = TextStyle(color: context.colors.onSurfaceVariant, height: 1.45, fontSize: 15);
-    final video = d.best(ModelKind.video), text = d.best(ModelKind.text), chosen = [?video, if (_withText) ?text], need = studio.downloader.missing(chosen.expand((m) => m.files)), space = need / 1048576 + 2000 <= d.freeMb;
+    final video = _video ?? d.best(ModelKind.video), text = d.best(ModelKind.text), image = d.best(ModelKind.image), voice = d.best(ModelKind.voice), chosen = [?video, if (_withCast || video?.joint == true) ...[?image, ?voice], if (_withText) ?text], need = studio.downloader.missing(chosen.expand((m) => m.files)), space = need / 1048576 + 2000 <= d.freeMb;
     Widget row(IconData icon, AiModel m, String use) => Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(icon, color: context.colors.primary), const SizedBox(width: 14), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(use, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)), Text('${m.name}, ${formatBytes(m.size)}', style: muted)]))]));
     final left = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Logo(size: 76), const SizedBox(height: 24), Text('Vídeos com IA,\ndentro do seu computador', style: display(context, 32)), const SizedBox(height: 12),
+      const Logo(size: 76), const SizedBox(height: 24), Text('Vídeos e séries com IA,\ndentro do seu computador', style: display(context, 32)), const SizedBox(height: 12),
       Text('Sem conta, sem assinatura e sem internet depois do download. Nada do que você escreve sai daqui.', style: muted), const SizedBox(height: 26),
       if (video != null) ...[
         Text('O que escolhi para ele', style: display(context, 18)), const SizedBox(height: 4),
-        row(Icons.movie_creation_outlined, video, 'Cria o vídeo'),
+        row(Icons.movie_creation_outlined, video, 'Filma as cenas'),
+        if (d.choices.length > 1) Padding(padding: const EdgeInsets.only(left: 38, bottom: 6), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Choice<String>(key: const Key('escolher_video'), label: 'Modelo', value: video.id, options: {for (final m in d.choices) m.id: m.name}, details: {for (final m in d.choices) m.id: studio.slowNote(m)}, onChanged: w.downloading ? null : (v) => setState(() => _video = modelById(v))), const SizedBox(height: 6),
+          Text('${studio.slowNote(video)}${video.joint ? ' A boca acompanha a fala.' : ''}', style: muted),
+        ])),
+        if (image != null && voice != null) ...[
+          if (_withCast || video.joint) ...[row(Icons.face_outlined, image, 'Cria os rostos e a imagem de cada plano'), row(Icons.record_voice_over_outlined, voice, 'Cria as vozes dos personagens')],
+          SwitchListTile(key: const Key('com_elenco'), contentPadding: EdgeInsets.zero, title: const Text('Personagens com rosto e voz'), subtitle: const Text('Para séries e vídeos com falas'), value: _withCast || video.joint, onChanged: w.downloading || video.joint ? null : (v) => setState(() => _withCast = v)),
+        ],
         if (text != null) ...[if (_withText) row(Icons.edit_outlined, text, 'Escreve ideias e roteiros'), SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Criar ideias e roteiros com IA'), subtitle: const Text('Desligue se você só vai usar prompts prontos'), value: _withText, onChanged: w.downloading ? null : (v) => setState(() => _withText = v))],
       ],
     ]);
     final right = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Panel(key: const Key('computador'), padding: const EdgeInsets.fromLTRB(20, 16, 20, 16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Seu computador', style: display(context, 18)), const SizedBox(height: 6), const ComputerFacts()])), const SizedBox(height: 14),
       if (video == null) Text('Este computador não tem memória suficiente para os modelos de vídeo. É preciso ter pelo menos 8 GB.', style: muted)
-      else Text(d.gpu != null ? 'Vou usar a placa de vídeo. Antes do primeiro vídeo, confiro se ela cria as imagens certas.' : studio.gpus == null ? 'Procurando a melhor forma de calcular...' : 'Vou usar o processador. Funciona, mas cada cena demora: comece pelos vídeos curtos.', style: muted),
+      else Text(d.gpu != null ? 'Vou usar a placa de vídeo. Antes do primeiro vídeo, confiro se ela cria as imagens certas.' : studio.gpus == null ? 'Procurando a melhor forma de calcular...' : 'Vou usar o processador. A qualidade é a mesma de uma placa de vídeo, mas demora muito mais. O trabalho pode ser interrompido e continuado.', style: muted),
       if (!space && !w.downloading && need > 0) Padding(padding: const EdgeInsets.only(top: 12), child: Text('Falta espaço: são necessários ${formatBytes(need + 2000 * 1048576)} livres.', style: TextStyle(color: context.colors.error))),
       const SizedBox(height: 16), if (w.downloading || studio.unfinished.isNotEmpty) const Padding(padding: EdgeInsets.only(bottom: 12), child: DownloadCard()),
-      if (video != null && !w.downloading && need > 0 && studio.unfinished.isEmpty) FilledButton(key: const Key('baixar'), onPressed: space ? () => studio.download(chosen) : null, child: Text('Baixar (${formatBytes(need)})')),
+      if (video != null && !w.downloading && need > 0 && studio.unfinished.isEmpty) FilledButton(key: const Key('baixar'), onPressed: space ? () async {
+        if (!await acceptTerms(context, ref, chosen)) return;
+        if (_video != null) await ref.read(settingsProvider.notifier).set('model_video', _video!.id);
+        await studio.download(chosen);
+      } : null, child: Text('Baixar (${formatBytes(need)})')),
       if (w.downloading || (video != null && need == 0)) FilledButton(key: const Key('entrar'), onPressed: _enter, child: Text(need == 0 ? 'Começar' : 'Entrar enquanto baixa')),
       if (!w.downloading && need > 0 || video == null) TextButton(key: const Key('depois'), onPressed: _enter, child: const Text('Agora não')),
     ]);

@@ -105,6 +105,69 @@ void main() {
     await shot(t, '02-vazio');
   });
 
+  /// Um episódio de uma série, com elenco, falas e o ensaio pronto.
+  Future<String> fillSeries(Boot b) async {
+    await b.db.saveSeries(const Series(id: 's1', name: 'Entre Sombras', about: 'Uma casa antiga na beira do rio guarda o segredo de duas famílias. Suspense, com poucas palavras e muita chuva.', createdAt: 1));
+    const cast = [
+      Character(id: 'c1', name: 'Otávio', look: '45 anos, barba grisalha, casaco preto de lã', lookPrompt: 'a 45-year-old man', voice: 'grave, rouca e calma', voicePrompt: 'deep', owner: 's1', createdAt: 1),
+      Character(id: 'c2', name: 'Helena', look: '28 anos, cabelo cacheado, capa de chuva amarela', lookPrompt: 'a 28-year-old woman', voice: 'clara e firme', voicePrompt: 'clear', owner: 's1', createdAt: 2),
+      Character(id: 'c3', name: 'Narrador', voice: 'lenta, de documentário', voicePrompt: 'slow', owner: 's1', createdAt: 3),
+    ];
+    for (final c in cast) {
+      await b.db.saveCharacter(c);
+      File(b.paths.voice(c.id)).writeAsBytesSync(const [1, 2, 3]);
+    }
+    final id = await b.db.createProject('A Chave do Rio');
+    await b.db.addMessage(id, 'user', 'Helena volta à casa do rio e encontra Otávio');
+    final d = Draft(title: 'A Chave do Rio', series: 's1', seed: 7, cast: cast, scenes: [
+      const Scene('A chuva bate na janela de uma casa antiga. Helena abre a porta devagar, com uma lanterna na mão.', 'x', [Line('Narrador', 'Três dias depois, ela voltou.'), Line('Helena', 'Tem alguém aí?', 'com medo')]),
+      const Scene('Otávio sai da sombra, perto da lareira apagada.', 'x', [Line('Otávio', 'Você veio sozinha? Que coragem.', 'calmo'), Line('Helena', 'Eu quero a chave. Agora.')]),
+      for (var i = 3; i < 22; i++) Scene('Helena segue a pista número $i pelo corredor da casa.', 'x', const [Line('Helena', 'Não pode ser.')]),
+    ]);
+    await b.db.saveDraft(id, d);
+    await b.db.addMessage(id, 'assistant', 'Pensei nisto. Quer mudar algo ou posso gerar o vídeo?', draft: d);
+    return id;
+  }
+
+  testWidgets('série: elenco, episódio com falas e cena para mudar', (t) async {
+    final (b, c) = await open(t, settings: const {'ready': '1', 'theme': 'light', 'series': 's1', 'length': '180'}, models: const ['fast-q6', 'gemma-e2b', 'klein', 'qwen-tts'], size: const Size(1280, 900), fill: fillSeries);
+    expect(find.byKey(const Key('duracao')), findsOneWidget);
+    await shot(t, '20-novo-episodio');
+    final id = (await t.runAsync(b.db.projects))!.single.id;
+    c.read(openProjectProvider.notifier).open(id);
+    await settle(t);
+    await t.dragUntilVisible(find.byKey(const Key('elenco')), find.byType(ListView).last, const Offset(0, 200));
+    expect(find.textContaining('Tem alguém aí?'), findsOneWidget);
+    expect(find.textContaining('Ver as outras'), findsOneWidget);
+    await shot(t, '21-episodio');
+    await t.tap(find.byKey(const Key('cena_0')));
+    await shot(t, '22-mudar-cena');
+    await t.enterText(find.byKey(const Key('fala_1')), 'Quem está aí?');
+    await t.tap(find.byKey(const Key('nova_fala')));
+    await t.pump();
+    await t.enterText(find.byKey(const Key('quem_2')), 'Vigia');
+    await t.enterText(find.byKey(const Key('fala_2')), 'Pare!');
+    await t.ensureVisible(find.byKey(const Key('salvar_cena')));
+    await t.tap(find.byKey(const Key('salvar_cena')));
+    await settle(t);
+    final now = (await t.runAsync(() => b.db.project(id)))!.draft;
+    expect(now.scenes[0].lines.map((l) => '${l.who}: ${l.text}'), ['Narrador: Três dias depois, ela voltou.', 'Helena: Quem está aí?', 'Vigia: Pare!']);
+    expect(now.cast.last.name, 'Vigia', reason: 'quem ganha uma fala entra no elenco');
+    c.read(sectionProvider.notifier).open(Section.series);
+    await settle(t);
+    expect(find.byKey(const Key('personagem_otavio')), findsOneWidget);
+    await shot(t, '23-serie');
+    await t.tap(find.byKey(const Key('editar_otavio')));
+    await shot(t, '24-personagem');
+    await t.enterText(find.byKey(const Key('aparencia')), '50 anos, careca, terno cinza');
+    await t.tap(find.byKey(const Key('salvar_personagem')));
+    await settle(t);
+    final o = (await t.runAsync(() => b.db.characters('s1')))!.first;
+    expect((o.look, o.lookPrompt, o.voicePrompt), ('50 anos, careca, terno cinza', '', 'deep'));
+    c.read(sectionProvider.notifier).open(Section.models);
+    await shot(t, '25-modelos');
+  });
+
   testWidgets('roteiro: dá para mudar cenas e ajustes', (t) async {
     final (b, c) = await open(t, fill: fillAll);
     final id = (await t.runAsync(b.db.projects))!.single.id;

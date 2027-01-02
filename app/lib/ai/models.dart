@@ -184,9 +184,12 @@ class Device {
     return m.kind == ModelKind.text ? (byRam.index < byGpu.index ? byRam : byGpu) : (byRam.index > byGpu.index ? byRam : byGpu);
   }
 
+  /// Modelos de vídeo que rodam aqui, do mais rápido ao melhor, para a pessoa escolher entre tempo e resultado.
+  List<AiModel> get choices => [for (final id in const ['fast-q6', 'fast-q8', 'h3']) if (modelById(id) case final m? when fit(m) != Fit.no) m];
+
   /// O melhor que roda com folga; se nenhum tem folga, o mais leve que ainda cabe.
   AiModel? best(ModelKind kind) {
-    final list = aiModels.where((m) => m.kind == kind && !m.studio && (!m.slow || gpu != null) && (gpu != null || m.id != 'fast-q8')).toList()..sort((a, b) => b.quality - a.quality);
+    final list = aiModels.where((m) => m.kind == kind && !m.studio && (!m.slow || gpu != null && (!m.joint || gpu!.vramMb >= 15000 && ramMb >= 30000)) && (gpu != null || m.id != 'fast-q8')).toList()..sort((a, b) => b.quality - a.quality);
     return list.where((m) => fit(m) == Fit.good).firstOrNull ?? list.reversed.where((m) => fit(m) == Fit.tight).firstOrNull;
   }
 }
