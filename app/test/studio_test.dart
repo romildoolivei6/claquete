@@ -50,15 +50,15 @@ void main() {
       expect(device(ramMb: 32000).best(ModelKind.video)!.id, 'fast-q6', reason: 'no processador, o maior só demora mais');
       expect(device(ramMb: 3900).best(ModelKind.video), isNull);
     });
-    test('a qualidade automática acompanha a velocidade', () async {
+    test('a qualidade não cai em computador fraco: só o tempo cresce', () async {
       final (c, s) = await start(gpus: rtx);
       await s.refreshGpus();
       await c.read(settingsProvider.notifier).set('tested', jsonEncode({'CPU': 1, 'Vulkan0': 0.005}));
-      expect(s.gpu!.id, 'Vulkan0');
-      expect(s.autoGrade(plan), Grade.high);
+      expect((s.gpu!.id, s.gradeOf(plan)), ('Vulkan0', Grade.high));
+      final fast = s.estimateSeconds(plan);
       await c.read(settingsProvider.notifier).set('tested', jsonEncode({'CPU': 4, 'Vulkan0': 9}));
-      expect(s.gpu, isNull);
-      expect(s.autoGrade(const Draft(seconds: 5)), Grade.draft);
+      expect((s.gpu, s.gradeOf(plan)), (null, Grade.high));
+      expect(s.estimateSeconds(plan), greaterThan(fast * 50));
     });
   });
 

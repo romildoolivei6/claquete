@@ -1190,7 +1190,8 @@ class Studio extends Notifier<Work> {
 
   /// Filma um plano com o modelo que cria só a imagem. Devolve o defeito que sobrou, se sobrou.
   Future<String?> _filmShot(Draft d, int i, int k, Shot shot, _Ready scene, AiModel model, Grade grade, File to, File end, Directory work, {required (int, int) size, required (int, int) from, File? first, required String label, required void Function(Progress) onProgress}) async {
-    final where = device, (w, h) = from;
+    final where = device;
+    final (w, h) = from;
     // Com uma imagem de partida, só o quadro repetido sai. Sem ela, os primeiros quadros ainda estão se acomodando.
     final start = first == null ? warmUp : 1, count = (shot.frames + start - 1 + 3) ~/ 4 * 4 + 1;
     var quick = _quick(grade), fast = _fast(where.gpu), light = false, saved = false;
@@ -1231,7 +1232,9 @@ class Studio extends Notifier<Work> {
 
   /// Filma um plano com o MiniMax H3: imagem, vozes e som do lugar saem juntos, com a boca acompanhando a fala.
   Future<String?> _filmJoint(Draft d, int i, int k, Shot shot, _Ready scene, AiModel model, Grade grade, File to, File sound, Directory work, {required (int, int) size, required (int, int) from, File? place, required String label, required void Function(Progress) onProgress}) async {
-    final where = device, (w, h) = from, people = [for (final c in d.visible(i)) if (File(paths.portrait(c.id)).existsSync()) c].take(3).toList();
+    final where = device;
+    final (w, h) = from;
+    final people = [for (final c in d.visible(i)) if (File(paths.portrait(c.id)).existsSync()) c].take(3).toList();
     final talking = {for (final l in shot.lines) nameKey(scene.cues[l].who)}, voices = [for (final c in d.cast) if (talking.contains(c.key) && File(paths.voice(c.id)).existsSync()) c].take(3).toList();
     // O modelo trabalha com 17n + 5 quadros, e foi treinado de 5 segundos para cima.
     final count = max(124, ((shot.frames - 5) / 17).ceil() * 17 + 5);
