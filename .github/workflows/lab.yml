@@ -4,21 +4,21 @@ permissions: { contents: write }
 jobs:
   voz:
     runs-on: ubuntu-latest
-    timeout-minutes: 200
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - id: c
-        uses: actions/cache@v4
-        with: { path: /tmp/ll.tgz, key: "lab-ll-${{ hashFiles('lab/compilar-voz.sh','lab/llama.txt','lab/voz.patch') }}" }
-      - if: steps.c.outputs.cache-hit != 'true'
-        run: sudo apt-get install -qq ninja-build >/dev/null; bash lab/compilar-voz.sh
-      - run: |
-          tar xzf /tmp/ll.tgz -C /tmp; mkdir -p /tmp/saida; pip install -q faster-whisper resemblyzer "setuptools<80" 2>&1 | tail -1
-          bash lab/b.sh jorge-menjivar/Qwen3-TTS-12Hz-1.7B-VoiceDesign-GGUF Qwen3-TTS-12Hz-1.7B-VoiceDesign-Q4_K_M.gguf mmproj-Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16.gguf
-          bash lab/b.sh ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF Qwen3-TTS-12Hz-1.7B-Base-Q8_0.gguf mmproj-Qwen3-TTS-12Hz-1.7B-Base-bf16.gguf
-          for f in docs/VIDEO_PROMPT_WRITING_GUIDE_ref_en.md docs/VIDEO_PROMPT_WRITING_GUIDE_base_en.md LICENSE; do curl -sSL -o /tmp/saida/$(basename $f) https://huggingface.co/MiniMaxAI/MiniMax-H3/resolve/main/$f; done
-          python lab/voz.py
-      - if: always()
+      - shell: python
         run: |
-          cd /tmp/saida && git init -q -b lab-saida && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm saida
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" lab-saida
+          import json,urllib.request as u
+          def get(x):
+              try: return json.load(u.urlopen(u.Request(x,headers={'User-Agent':'claquete'}),timeout=60))
+              except Exception as e: return []
+          seen={}
+          for q in ['search=pt-br+tts','search=ptbr+tts','search=brazilian+tts','search=qwen3-tts+pt','search=qwen3-tts+brasil','search=fala+pb','search=fala-ptbr','search=voxcpm+pt','search=chatterbox+pt','search=chatterbox+brazil','search=kokoro+pt-br','search=pocket-tts+pt','search=sotaque','pipeline_tag=text-to-speech&language=pt&sort=downloads&direction=-1','other=pt-br&pipeline_tag=text-to-speech','filter=text-to-speech,pt&sort=likes&direction=-1']:
+              for m in get('https://huggingface.co/api/models?limit=60&'+q): seen[m['id']]=m
+          for i,m in sorted(seen.items(),key=lambda x:-x[1].get('downloads',0)):
+              t=' '.join(m.get('tags',[])); 
+              if m.get('pipeline_tag') in('text-to-speech',None,'text-to-audio'): print('HF',i,m.get('downloads'),m.get('likes'),[x for x in m.get('tags',[]) if x.startswith('license') or x in('pt','pt-br','pt-BR','gguf') or 'base_model:' in x][:7])
+      - run: |
+          pip install -q transformers torch --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple 2>&1 | tail -1
+          git clone -q --depth 1 -b lab-saida https://github.com/${{ github.repository }} /tmp/am; python lab/sotaque.py /tmp/am
