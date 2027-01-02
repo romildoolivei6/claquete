@@ -24,13 +24,23 @@ p=servidor('Qwen3-TTS-12Hz-1.7B-Base-Q8_0.gguf','mmproj-Qwen3-TTS-12Hz-1.7B-Base
 for k in F:
     for i,t in enumerate(F[k]): fala(f'{k}_fala{i+1}',input=t,speaker_ref_b64=base64.b64encode(R[k,1]).decode(),speaker_ref_text=V[k][1],seed=7)
 p.kill()
+import numpy as np
+def onda(f,r=16000):
+    w=wave.open(f); x=np.frombuffer(w.readframes(w.getnframes()),dtype=np.int16).astype(np.float32)/32768; n=int(len(x)*r/w.getframerate()); return np.interp(np.linspace(0,len(x)-1,n),np.arange(len(x)),x).astype(np.float32)
+def tom(x,r=16000):
+    v=[]
+    for i in range(0,len(x)-1024,800):
+        b=x[i:i+1024]; 
+        if np.sqrt((b*b).mean())<.02: continue
+        c=np.correlate(b,b,'full')[1023:]; k=np.argmax(c[r//400:r//60])+r//400
+        if c[k]>.4*c[0]: v.append(r/k)
+    return round(float(np.median(v))) if v else 0
 from faster_whisper import WhisperModel
 w=WhisperModel('large-v3-turbo',compute_type='int8',cpu_threads=4)
 for f in sorted(os.listdir(S)):
     if f.endswith('.wav'):
-        g,i=w.transcribe(S+f); print(f,i.language,round(i.language_probability,2),''.join(x.text for x in g))
+        x=onda(S+f); g,i=w.transcribe(x); print(f,'tom',tom(x),'Hz',i.language,round(i.language_probability,2),''.join(t.text for t in g))
 try:
-    # timbre: a voz copiada é a mesma?
-    from resemblyzer import VoiceEncoder,preprocess_wav; import numpy as np; e=VoiceEncoder('cpu',verbose=False); E={f[:-4]:e.embed_utterance(preprocess_wav(S+f)) for f in sorted(os.listdir(S)) if f.endswith('.wav')}
-    for k in V: print(k,{a:round(float(np.dot(E[k+'_criada1'],E[a])),2) for a in E})
+    from resemblyzer import VoiceEncoder; e=VoiceEncoder('cpu',verbose=False); E={f[:-4]:e.embed_utterance(onda(S+f)) for f in sorted(os.listdir(S)) if f.endswith('.wav')}
+    for k in V: print('timbre',k,{a:round(float(np.dot(E[k+'_criada1'],E[a])),2) for a in E})
 except Exception as x: print('timbre',x)
