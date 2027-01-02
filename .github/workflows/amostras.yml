@@ -2,25 +2,10 @@ name: Amostras
 on: { push: { branches: [amostras] } }
 permissions: { contents: write }
 jobs:
-  modelos:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          python3 - <<'P'
-          import json, re, urllib.request
-          s = open("app/lib/ai/models.dart").read(); get = lambda u: json.load(urllib.request.urlopen(u, timeout=60))
-          files = [(n, r, int(z), h) for n, r, z, h in re.findall(r"ModelFile\('([^']+)', '([^']+)', (\d+), '([0-9a-f]{64})'\)", s)]
-          for repo in sorted({f[1] for f in files}):
-              i = get(f"https://huggingface.co/api/models/{repo}"); t = {x["path"]: x for x in get(f"https://huggingface.co/api/models/{repo}/tree/{i['sha']}?recursive=true")}
-              print("REPO", repo, i["sha"], i.get("lastModified"), (i.get("cardData") or {}).get("license"))
-              for n, r, z, h in files:
-                  if r == repo: x = t.get(n); print("  ", "OK " if x and x["size"] == z and x["lfs"]["oid"] == h else "DIFERENTE", n)
-          P
-  pisca:
+  cenas:
     runs-on: ubuntu-24.04
     timeout-minutes: 170
-    strategy: { fail-fast: false, matrix: { caso: ["320 576 4,7,9", "320 576 1,5,8", "384 672 4,7,9", "384 672 1,5,8", "352 640 4,7,9", "352 640 1,5,8", "288 512 7,9"] } }
+    strategy: { fail-fast: false, matrix: { caso: [0,1,2,3,4,5,6,7,8,9] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
@@ -28,7 +13,17 @@ jobs:
       - run: |
           sudo apt-get update -qq; sudo apt-get install -qq -y ffmpeg > /dev/null; pip install -q numpy --break-system-packages; sudo mkdir -p /mnt/m; sudo chmod 777 /mnt/m; H=https://huggingface.co
           curl -fsSL -o /mnt/m/dit.gguf $H/Green-Sky/FastWan2.2-TI2V-5B-FullAttn-GGUF/resolve/main/FastWan2.2-TI2V-5B-q6_k.gguf & curl -fsSL -o /mnt/m/t5.gguf $H/city96/umt5-xxl-encoder-gguf/resolve/main/umt5-xxl-encoder-Q4_K_M.gguf & curl -fsSL -o /mnt/m/tae.safetensors $H/Kijai/WanVideo_comfy/resolve/main/taew2_2.safetensors & curl -fsSL -o /mnt/m/vae.safetensors $H/QuantStack/Wan2.2-TI2V-5B-GGUF/resolve/main/VAE/Wan2.2_VAE.safetensors & wait
-          python3 scripts/pisca.py ${{ matrix.caso }}
+          python3 scripts/vitrine.py ${{ matrix.caso }} 10
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "p-${{ strategy.job-index }}", path: /tmp/saida }
+  juntar:
+    needs: cenas
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: /tmp/t, merge-multiple: true }
+      - run: |
+          mkdir /tmp/r && cd /tmp/r && git init -q -b vitrine-cenas && cp /tmp/t/*.png . && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm cenas
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" vitrine-cenas
