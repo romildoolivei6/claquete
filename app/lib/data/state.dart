@@ -641,7 +641,9 @@ class Studio extends Notifier<Work> {
       File? first;
       if (i == 0 && d.image.isNotEmpty) {
         first = File(_join(work.path, 'foto.png'));
-        await montage.fitImage(where, d.image, first, w, h, work);
+        // Um nome como "minha%20foto.jpg" seria lido como sequência de imagens: trabalha em uma cópia com nome simples.
+        final copy = await File(d.image).copy(_join(work.path, 'original.${d.image.split('.').last}'));
+        await montage.fitImage(where, copy.path, first, w, h, work);
       } else if (i > 0 && d.linked && File(paths.last(id, i - 1)).existsSync()) {
         first = File(paths.last(id, i - 1));
       }
@@ -804,6 +806,10 @@ class Studio extends Notifier<Work> {
       if (_stopped) return;
       await _save.set('broken', bad.join(','));
       await _save.set('tested', jsonEncode(speeds));
+      // As medidas antigas podem ser de um momento ruim do computador: recomeça delas.
+      for (final k in ref.read(settingsProvider).keys.where((k) => k.startsWith('speed_')).toList()) {
+        await _save.set(k, '');
+      }
       await _save.set('checked', '1');
     } on Cancelled {
       return;

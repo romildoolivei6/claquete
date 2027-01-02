@@ -263,7 +263,7 @@ class _PlanFormState extends ConsumerState<PlanForm> {
   int _firstTime() {
     final saved = int.tryParse(ref.read(settingsProvider)['plan_minute'] ?? ''), now = DateTime.now(), today = widget.days.any((d) => dayNumber(d) == dayNumber(now));
     final base = saved ?? 540;
-    return today && base <= now.hour * 60 + now.minute ? ((now.hour + 1) % 24) * 60 : base;
+    return today && base <= now.hour * 60 + now.minute ? (now.hour == 23 ? 1435 : (now.hour + 1) * 60) : base;
   }
 
   TextEditingController _of(DateTime d) => _themes.putIfAbsent(dayKey(d), () => TextEditingController(text: widget.plan?.theme ?? widget.drafts[dayKey(d)] ?? ''));

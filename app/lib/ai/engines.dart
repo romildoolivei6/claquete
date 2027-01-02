@@ -209,6 +209,7 @@ class Montage {
         await _ff(d, ['-framerate', '$fps', '-start_number', '$start', '-i', '${frames.path}${Platform.pathSeparator}q_%04d.png', '-frames:v', '$count', ..._h264[c]!, '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
             '-vf', '${size == from ? '' : 'crop=$cw:$ch,scale=$w:$h:flags=lanczos,'}scale=out_color_matrix=bt709:out_range=tv', '-g', '24', '-bf', '0', '-video_track_timescale', '12288', to.path], work);
         _codec = c;
+        if (c == _h264.keys.last) Log.add('Sem codificador H.264 neste computador: o vídeo saiu em MPEG-4.');
         return;
       } on AiError catch (e) {
         if (_codec != null || c == _h264.keys.last) throw AiError(e.message.contains('memória') ? e.message : 'Não consegui montar o vídeo. Verifique o espaço livre no disco.');
@@ -267,14 +268,14 @@ class Look {
   const Look({required this.frames, required this.flicker, required this.dark, required this.still, this.width = 0, this.height = 0, this.sound = false});
   final int frames, width, height;
 
-  /// Quanto a cor média salta de um quadro para o outro. Nas amostras boas fica abaixo de 4; no vídeo com defeito, passou de 50.
+  /// Quanto a cor média salta de um quadro para o outro. Nas 25 amostras boas ficou abaixo de 3; nas que piscam, entre 5,7 e 53.
   final double flicker;
 
   /// Parte dos quadros que é preta, e se a imagem não se mexe.
   final double dark;
   final bool still, sound;
 
-  bool get flickers => flicker > 12;
+  bool get flickers => flicker > 5;
   bool get black => dark > 0.3;
 
   /// O problema em palavras; nulo se a cena parece certa.

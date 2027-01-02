@@ -162,6 +162,7 @@ void main() {
       expect(Look.read(video((f) => f.isEven ? 0 : 200)).trouble, contains('piscam'));
       expect(Look.read(video((f) => f < 12 ? 0 : 1)).trouble, contains('preta'));
       expect(Look.read(video((f) => 90)).trouble, contains('parada'));
+      expect(Look.read(video((f) => 100 + (f % 6 < 3 ? f % 6 : 6 - f % 6) * 16)).trouble, contains('piscam'), reason: 'brilho que sobe e desce várias vezes por segundo');
     });
     test('falta de memória na placa: tenta pelo caminho leve antes de desistir', () async {
       final (c, s) = await start(gpus: rtx, video: r'echo "$*" > /dev/null; grep -q -- "--taesd" <(tail -1 "$(dirname "$0")/../pedidos.txt") || { echo "ErrorOutOfDeviceMemory" >&2; exit 1; }', settings: {'ready': '1', 'tested': jsonEncode({'CPU': 1, 'Vulkan0': 0.01})});
@@ -186,6 +187,12 @@ void main() {
   });
 
   group('arquivo entregue', () {
+    test('foto com % no nome não confunde o motor de montagem', () async {
+      final (_, s) = await start();
+      final id = await s.db.createProject('x'), photo = File('${engines.path}/minha%20foto.jpg')..writeAsStringSync('x');
+      expect(await s.generate(id, plan.withFields({'image': photo.path})), isNotNull);
+      expect(File('${engines.path}/montagem.txt').readAsStringSync(), allOf(contains('original.jpg'), isNot(contains('%20'))));
+    });
     test('proporção exata em todos os formatos', () {
       expect([for (final s in Shape.values) Grade.standard.output(s)], unorderedEquals([(1280, 720), (720, 1280), (720, 720)]));
       expect([for (final s in Shape.values) Grade.high.output(s)], unorderedEquals([(1920, 1080), (1080, 1920), (1080, 1080)]));

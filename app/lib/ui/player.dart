@@ -121,5 +121,5 @@ class Poster extends ConsumerWidget {
   final Film v;
   final double width;
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ClipRRect(borderRadius: BorderRadius.circular(6), child: SizedBox(width: width, height: width * 9 / 16, child: Image.file(File(ref.watch(bootProvider).paths.cover(v.id)), fit: BoxFit.cover, excludeFromSemantics: true, cacheWidth: (width * MediaQuery.devicePixelRatioOf(context) * 1.8).round(), errorBuilder: (_, _, _) => ColoredBox(color: context.colors.surfaceContainerHighest, child: const Icon(Icons.movie_outlined)))));
+  Widget build(BuildContext context, WidgetRef ref) => ClipRRect(borderRadius: BorderRadius.circular(6), child: SizedBox(width: width, height: width * 9 / 16, child: ColoredBox(color: Colors.black, child: Image.file(File(ref.watch(bootProvider).paths.cover(v.id)), fit: v.width >= v.height * 1.5 ? BoxFit.cover : BoxFit.contain, excludeFromSemantics: true, cacheWidth: (width * MediaQuery.devicePixelRatioOf(context) * 1.8).round(), errorBuilder: (_, _, _) => ColoredBox(color: context.colors.surfaceContainerHighest, child: const Icon(Icons.movie_outlined))))));
 }
