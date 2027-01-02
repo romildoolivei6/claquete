@@ -2,44 +2,28 @@ name: Lab
 on: { push: { branches: [lab] } }
 permissions: { contents: write }
 jobs:
-  motores:
+  sd:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - id: c
         uses: actions/cache@v4
-        with: { path: /tmp/mot.tgz, key: "lab-mot-${{ hashFiles('lab/compilar.sh','lab/*.txt','lab/voz.patch') }}" }
+        with: { path: /tmp/sd.tgz, key: "lab-sd-${{ hashFiles('lab/compilar-sd.sh','lab/sd.txt') }}" }
       - if: steps.c.outputs.cache-hit != 'true'
-        run: sudo apt-get install -qq ninja-build >/dev/null; bash lab/compilar.sh
+        run: sudo apt-get install -qq ninja-build >/dev/null; bash lab/compilar-sd.sh
       - uses: actions/upload-artifact@v4
-        with: { name: mot, path: /tmp/mot.tgz, retention-days: 3 }
-  voz:
-    needs: motores
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: mot, path: /tmp }
-      - run: |
-          tar xzf /tmp/mot.tgz -C /tmp; pip install -q faster-whisper resemblyzer "setuptools<80" 2>&1 | tail -1
-          bash lab/b.sh jorge-menjivar/Qwen3-TTS-12Hz-1.7B-VoiceDesign-GGUF Qwen3-TTS-12Hz-1.7B-VoiceDesign-Q4_K_M.gguf mmproj-Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16.gguf
-          bash lab/b.sh ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF Qwen3-TTS-12Hz-1.7B-Base-Q8_0.gguf mmproj-Qwen3-TTS-12Hz-1.7B-Base-bf16.gguf
-          python lab/voz.py
-          mkdir -p /tmp/saida; for f in docs/VIDEO_PROMPT_WRITING_GUIDE_ref_en.md docs/VIDEO_PROMPT_WRITING_GUIDE_base_en.md LICENSE; do curl -sSL -o /tmp/saida/$(basename $f) https://huggingface.co/MiniMaxAI/MiniMax-H3/resolve/main/$f; done
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: s-voz, path: /tmp/saida, retention-days: 3 }
+        with: { name: sd, path: /tmp/sd.tgz, retention-days: 3 }
   retrato:
-    needs: motores
+    needs: sd
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: mot, path: /tmp }
+        with: { name: sd, path: /tmp }
       - run: |
-          tar xzf /tmp/mot.tgz -C /tmp; mkdir -p /tmp/saida; free -m; nproc; lscpu | grep "Model name"
+          tar xzf /tmp/sd.tgz -C /tmp; mkdir -p /tmp/saida; free -m; nproc; lscpu | grep "Model name"
           bash lab/b.sh leejet/FLUX.2-klein-4B-GGUF flux-2-klein-4b-Q8_0.gguf; bash lab/b.sh Comfy-Org/flux2-klein-4B split_files/vae/flux2-vae.safetensors; bash lab/b.sh unsloth/Qwen3-4B-GGUF Qwen3-4B-Q4_K_M.gguf
-          K="/tmp/mot/video/sd-cli --diffusion-model /tmp/mod/flux-2-klein-4b-Q8_0.gguf --vae /tmp/mod/flux2-vae.safetensors --llm /tmp/mod/Qwen3-4B-Q4_K_M.gguf --cfg-scale 1 --steps 4 --sampling-method euler -t 4 --vae-tiling -v"
+          K="/tmp/sd/sd-cli --diffusion-model /tmp/mod/flux-2-klein-4b-Q8_0.gguf --vae /tmp/mod/flux2-vae.safetensors --llm /tmp/mod/Qwen3-4B-Q4_K_M.gguf --cfg-scale 1 --steps 4 --sampling-method euler -t 4 --vae-tiling -v"
           g() { /usr/bin/time -f "$1: %e s, pico %M KB" $K -o /tmp/saida/$1.png "${@:2}" > /tmp/$1.log 2>&1 || { tail -30 /tmp/$1.log; }; tail -1 /tmp/$1.log; grep -E "s/it|completed|decod" /tmp/$1.log | tail -4; }
           g vantor -W 768 -H 1024 -s 11 -p "Cinematic character portrait of a 45-year-old Brazilian man, short grey beard, slicked back dark hair with grey temples, deep-set brown eyes, a thin scar on his left eyebrow, black wool coat over a dark turtleneck. Medium shot facing camera, neutral expression, plain soft grey background, soft studio light, photorealistic, 85mm lens, detailed skin texture."
           g marina -W 768 -H 1024 -s 12 -p "Cinematic character portrait of a 28-year-old Brazilian woman, shoulder-length curly dark brown hair, light brown skin, hazel eyes, small silver earrings, mustard yellow raincoat over a white t-shirt. Medium shot facing camera, neutral expression, plain soft grey background, soft studio light, photorealistic, 85mm lens, detailed skin texture."
@@ -49,40 +33,41 @@ jobs:
         if: always()
         with: { name: s-retrato, path: /tmp/saida, retention-days: 3 }
   cena:
-    needs: [voz, retrato]
-    if: always() && needs.motores.result == 'success'
+    needs: [sd, retrato]
+    if: always() && needs.sd.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 340
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: mot, path: /tmp }
+        with: { name: sd, path: /tmp }
       - uses: actions/download-artifact@v4
         with: { pattern: "s-*", path: /tmp/ent, merge-multiple: true }
       - run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h / | tail -1; tar xzf /tmp/mot.tgz -C /tmp; mkdir -p /tmp/saida; free -m; lscpu | grep "Model name"
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h / | tail -1; tar xzf /tmp/sd.tgz -C /tmp; mkdir -p /tmp/saida; free -m; lscpu | grep "Model name"
           bash lab/b.sh VideoRebirthAI/hyperflow-h3-flash ref2va_gguf/minimax_h3_ref2va_hyperflow_flash_14b-Q4_K_M.gguf
           bash lab/b.sh Comfy-Org/MiniMax-H3 vae/minimax_h3_video_vae_int8_convrot.safetensors vae/minimax_h3_audio_vae_fp32.safetensors
           bash lab/b.sh PrunaAI/P-H3-Image-Comfy text_encoders/p-h3-image_text_encoder_int8_convrot.safetensors
+          ls /tmp/ent; curl -sSfL -o /tmp/ent/marina_criada1.wav https://raw.githubusercontent.com/${{ github.repository }}/lab-saida/marina_criada1.wav
           cat > /tmp/p.txt <<'F'
           <Subject 1> is the woman from <Picture 1>, about 28 years old, with shoulder-length curly dark brown hair, light brown skin and a mustard yellow raincoat.
           <Audio 1> is the voice-timbre reference for <Subject 1> (S1).
           [Shot 1] Live-action cinematic film, realistic textures, warm lamp light against blue moonlight. Medium close-up at eye level inside a dark wooden hallway at night, rain on the window behind her. <Subject 1> (S1) looks straight ahead, breathes in and says firmly, in the voice timbre referenced from <Audio 1>: <d>[Portuguese] Solta a chave agora, ou eu chamo a polícia!</d> Her lips move in sync with the words. The camera slowly pushes in.
           Overall soundscape: steady rain outside, quiet room tone. No music.
           F
-          r() { /usr/bin/time -f "$1: %e s, pico %M KB" timeout $2 /tmp/mot/video/sd-cli -M vid_gen --diffusion-model /tmp/mod/minimax_h3_ref2va_hyperflow_flash_14b-Q4_K_M.gguf --vae /tmp/mod/minimax_h3_video_vae_int8_convrot.safetensors --audio-vae /tmp/mod/minimax_h3_audio_vae_fp32.safetensors --llm /tmp/mod/p-h3-image_text_encoder_int8_convrot.safetensors --prompt-file /tmp/p.txt --cfg-scale 1 --sampling-method euler --sigmas hyperflow-h3-flash-4 --fps 24 --rng cpu -s 5 -t 4 --vae-tiling --temporal-tiling --max-ram 9 -v -r /tmp/ent/marina.png --ref-audio /tmp/ent/marina_criada1.wav -o /tmp/saida/$1.avi "${@:3}" > /tmp/saida/$1.log 2>&1 || tail -40 /tmp/saida/$1.log; tail -1 /tmp/saida/$1.log; grep -aE "s/it|completed|taking|compute buffer" /tmp/saida/$1.log | tail -25; ls -la /tmp/saida; }
+          r() { /usr/bin/time -f "$1: %e s, pico %M KB" timeout $2 /tmp/sd/sd-cli -M vid_gen --diffusion-model /tmp/mod/minimax_h3_ref2va_hyperflow_flash_14b-Q4_K_M.gguf --vae /tmp/mod/minimax_h3_video_vae_int8_convrot.safetensors --audio-vae /tmp/mod/minimax_h3_audio_vae_fp32.safetensors --llm /tmp/mod/p-h3-image_text_encoder_int8_convrot.safetensors --prompt-file /tmp/p.txt --cfg-scale 1 --sampling-method euler --sigmas hyperflow-h3-flash-4 --fps 24 --rng cpu -s 5 -t 4 --vae-tiling --temporal-tiling --max-ram 9 -v -r /tmp/ent/marina.png --ref-audio /tmp/ent/marina_criada1.wav -o /tmp/saida/$1.avi "${@:3}" > /tmp/saida/$1.log 2>&1 || tail -40 /tmp/saida/$1.log; tail -1 /tmp/saida/$1.log; grep -aE "s/it|completed|taking|compute buffer" /tmp/saida/$1.log | tail -25; ls -la /tmp/saida; }
           r h3_pequeno 9000 -W 512 -H 288 --video-frames 73
           r h3_medio 9600 -W 832 -H 480 --video-frames 73
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: s-cena, path: /tmp/saida, retention-days: 3 }
   junta:
-    needs: [voz, retrato, cena]
+    needs: [retrato, cena]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with: { pattern: "s-*", path: /tmp/t, merge-multiple: true }
       - run: |
-          cd /tmp/t && git init -q -b lab-saida && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm saida
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" lab-saida
+          cd /tmp/t && git init -q -b lab-saida2 && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm saida
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" lab-saida2
