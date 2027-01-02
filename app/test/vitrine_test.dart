@@ -140,7 +140,8 @@ void main() {
   void photo(String name, Future<void> Function(WidgetTester t) go) => testWidgets(name, (t) async {
         await go(t);
         await shot(t, name);
-        t.takeException();
+        final e = t.takeException();
+        if (e != null) debugPrint('FALHA $name: $e');
         debugDisableShadows = true;
         await t.pumpWidget(const SizedBox());
         await t.pump(const Duration(seconds: 20));
