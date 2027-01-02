@@ -16,19 +16,30 @@ int _files(Iterable<AiModel> models, int Function(ModelFile) value) => {for (fin
 
 /// Andamento do download, igual no começo, na conversa e na lista de modelos.
 class DownloadCard extends ConsumerWidget {
-  const DownloadCard({super.key});
+  const DownloadCard({super.key, this.canDiscard = false});
+  final bool canDiscard;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final w = ref.watch(studioProvider), studio = ref.read(studioProvider.notifier);
-    if (!w.downloading) return const SizedBox.shrink();
-    final models = [for (final id in w.queue) modelById(id)!], total = _files(models, (f) => f.size), done = _files(models, (f) => studio.downloader.has(f) ? f.size : w.got[f.name] ?? 0);
-    return Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    ref.watch(settingsProvider);
+    final w = ref.watch(studioProvider), studio = ref.read(studioProvider.notifier), models = w.downloading ? [for (final id in w.queue) modelById(id)!] : studio.unfinished;
+    if (models.isEmpty) return const SizedBox.shrink();
+    final total = _files(models, (f) => f.size), done = total - studio.downloader.missing(models.expand((m) => m.files)), live = w.downloading ? _files(models, (f) => studio.downloader.has(f) ? f.size : w.got[f.name] ?? (studio.downloader.part(f).existsSync() ? studio.downloader.part(f).lengthSync() : 0)) : done;
+    final left = w.speed <= 0 ? null : (total - live) / w.speed, muted = TextStyle(color: context.colors.onSurfaceVariant, height: 1.4);
+    final time = left == null ? 'medindo a velocidade' : left < 90 ? 'falta cerca de 1 min' : left < 5400 ? 'faltam cerca de ${(left / 60).round()} min' : 'faltam cerca de ${(left / 3600).toStringAsFixed(1).replaceAll('.', ',')} h';
+    return Panel(key: const Key('download'), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
-        Expanded(child: Text(w.verifying ? 'Conferindo o arquivo...' : 'Baixando ${models.first.name}', style: const TextStyle(fontWeight: FontWeight.w600))),
-        TextButton(onPressed: studio.pauseDownload, child: const Text('Pausar')),
+        Expanded(child: Text(w.verifying ? 'Conferindo o arquivo...' : w.downloading ? 'Baixando ${models.first.name}' : 'Download pausado', style: const TextStyle(fontWeight: FontWeight.w600))),
+        if (w.downloading) TextButton(key: const Key('pausar'), onPressed: studio.pauseDownload, child: const Text('Pausar'))
+        else FilledButton(key: const Key('continuar'), style: FilledButton.styleFrom(minimumSize: const Size(64, 44), padding: const EdgeInsets.symmetric(horizontal: 16)), onPressed: () => studio.download(models), child: const Text('Continuar')),
+      ]), const SizedBox(height: 4),
+      if (!w.downloading && w.downloadError != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(w.downloadError!, style: const TextStyle(height: 1.4))),
+      LinearProgressIndicator(value: w.verifying ? null : live / total, minHeight: 6, borderRadius: BorderRadius.circular(4)), const SizedBox(height: 8),
+      Row(children: [
+        Expanded(child: Text('${formatBytes(live)} de ${formatBytes(total)}${w.downloading && !w.verifying ? ', $time' : ''}', style: muted)),
+        if (!w.downloading && canDiscard) TextButton(onPressed: () async {
+          if (await confirm(context, title: 'Desistir do download?', text: 'O que já foi baixado deste modelo é apagado para liberar espaço.', action: 'Desistir', danger: true)) await studio.discardDownloads();
+        }, child: const Text('Desistir')),
       ]),
-      LinearProgressIndicator(value: w.verifying ? null : done / total, minHeight: 6, borderRadius: BorderRadius.circular(4)), const SizedBox(height: 8),
-      Text('${formatBytes(done)} de ${formatBytes(total)}', style: TextStyle(color: context.colors.onSurfaceVariant)),
     ]));
   }
 }
@@ -92,10 +103,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       Panel(key: const Key('computador'), padding: const EdgeInsets.fromLTRB(20, 16, 20, 16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Seu computador', style: display(context, 18)), const SizedBox(height: 6), const ComputerFacts()])), const SizedBox(height: 14),
       if (video == null) Text('Este computador não tem memória suficiente para os modelos de vídeo. É preciso ter pelo menos 8 GB.', style: muted)
       else Text(d.gpu != null ? 'Vou usar a placa de vídeo. Antes do primeiro vídeo, confiro se ela cria as imagens certas.' : studio.gpus == null ? 'Procurando a melhor forma de calcular...' : 'Vou usar o processador. Funciona, mas cada cena demora: comece pelos vídeos curtos.', style: muted),
-      if (w.downloadError != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(w.downloadError!, style: TextStyle(color: context.colors.error, height: 1.4))),
       if (!space && !w.downloading && need > 0) Padding(padding: const EdgeInsets.only(top: 12), child: Text('Falta espaço: são necessários ${formatBytes(need + 2000 * 1048576)} livres.', style: TextStyle(color: context.colors.error))),
-      const SizedBox(height: 16), if (w.downloading) const Padding(padding: EdgeInsets.only(bottom: 12), child: DownloadCard()),
-      if (video != null && !w.downloading && need > 0) FilledButton(key: const Key('baixar'), onPressed: space ? () => studio.download(chosen) : null, child: Text('${w.downloadError == null ? 'Baixar' : 'Continuar'} (${formatBytes(need)})')),
+      const SizedBox(height: 16), if (w.downloading || studio.unfinished.isNotEmpty) const Padding(padding: EdgeInsets.only(bottom: 12), child: DownloadCard()),
+      if (video != null && !w.downloading && need > 0 && studio.unfinished.isEmpty) FilledButton(key: const Key('baixar'), onPressed: space ? () => studio.download(chosen) : null, child: Text('Baixar (${formatBytes(need)})')),
       if (w.downloading || (video != null && need == 0)) FilledButton(key: const Key('entrar'), onPressed: _enter, child: Text(need == 0 ? 'Começar' : 'Entrar enquanto baixa')),
       if (!w.downloading && need > 0 || video == null) TextButton(key: const Key('depois'), onPressed: _enter, child: const Text('Agora não')),
     ]);
@@ -110,21 +120,21 @@ class ModelsView extends ConsumerWidget {
     ref.watch(settingsProvider);
     final w = ref.watch(studioProvider), studio = ref.read(studioProvider.notifier), d = studio.device, muted = TextStyle(color: context.colors.onSurfaceVariant, height: 1.4);
     return PageFrame(title: 'Modelos de IA', about: d.gpu != null ? 'Recomendação para ${d.gpu!.name}, com ${formatBytes(d.gpu!.vramMb * 1048576)}, e ${d.ramGb} GB de memória.' : 'Recomendação para ${d.cpu}, com ${d.ramGb} GB de memória.', children: [
-      const DownloadCard(),
-      if (w.downloadError != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(w.downloadError!, style: TextStyle(color: context.colors.error, height: 1.4))),
+      if (ref.read(bootProvider).modelsAway.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text('A pasta dos modelos não foi encontrada: ${ref.read(bootProvider).modelsAway}. Ligue o disco e abra o Claquete de novo, ou baixe os modelos outra vez.', style: TextStyle(color: context.colors.error, height: 1.4))),
+      const DownloadCard(canDiscard: true),
       for (final (kind, title) in [(ModelKind.video, 'Vídeo'), (ModelKind.text, 'Ideias e roteiros')]) ...[
         Padding(padding: const EdgeInsets.only(top: 14, bottom: 10), child: Text(title, style: display(context, 20))),
         for (final m in aiModels.where((m) => m.kind == kind)) Padding(padding: const EdgeInsets.only(bottom: 12), child: Builder(builder: (context) {
-          final fit = d.fit(m), ready = studio.downloader.ready(m), using = studio.active(kind)?.id == m.id, best = d.best(kind)?.id == m.id, need = studio.downloader.missing(m.files);
+          final slow = kind == ModelKind.video ? studio.slowNote(m) : null, fit = d.fit(m), ready = studio.downloader.ready(m), using = studio.active(kind)?.id == m.id, best = d.best(kind)?.id == m.id, need = studio.downloader.missing(m.files);
           return Panel(key: Key('modelo_${m.id}'), padding: const EdgeInsets.fromLTRB(18, 14, 12, 8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [Expanded(child: Text(m.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16))), Padding(padding: const EdgeInsets.only(right: 6), child: using ? Text('Em uso', style: TextStyle(color: context.colors.onPrimaryContainer, fontWeight: FontWeight.w600)) : best ? Text('Recomendado', style: TextStyle(color: context.colors.secondary, fontWeight: FontWeight.w600)) : null)]), const SizedBox(height: 4),
             Text(m.about, style: const TextStyle(height: 1.4)), const SizedBox(height: 6),
-            Row(children: [Icon(switch (fit) { Fit.good => Icons.check_circle_outline, Fit.tight => Icons.info_outline, Fit.no => Icons.block }, size: 18, color: fit == Fit.good ? context.colors.secondary : fit == Fit.no ? context.colors.error : context.colors.onSurfaceVariant), const SizedBox(width: 6), Expanded(child: Text(fitText(fit, m, d), style: muted))]), const SizedBox(height: 4),
+            Row(children: [Icon(switch (fit) { Fit.good => Icons.check_circle_outline, Fit.tight => Icons.info_outline, Fit.no => Icons.block }, size: 18, color: fit == Fit.good ? context.colors.secondary : fit == Fit.no ? context.colors.error : context.colors.onSurfaceVariant), const SizedBox(width: 6), Expanded(child: Text('${fitText(fit, m, d)}.${slow == null || fit == Fit.no ? '' : ' $slow'}', style: muted))]), const SizedBox(height: 4),
             Wrap(spacing: 8, children: [
               if (!ready && !w.queue.contains(m.id)) TextButton.icon(icon: const Icon(Icons.download, size: 20), label: Text('Baixar ${formatBytes(need)}'), onPressed: fit == Fit.no ? null : () => studio.download([m])),
               if (w.queue.contains(m.id)) const TextButton(onPressed: null, child: Text('Na fila de download')),
               if (ready && !using) TextButton(onPressed: () => ref.read(settingsProvider.notifier).set('model_${kind.name}', m.id), child: const Text('Usar este')),
-              if (ready) TextButton(onPressed: w.busy || w.composing != null ? null : () async {
+              if (ready) TextButton(onPressed: w.locked ? null : () async {
                 if (await confirm(context, title: 'Apagar modelo?', text: 'Para usar ${m.name} de novo, será preciso baixar outra vez.', action: 'Apagar', danger: true)) await studio.deleteModel(m);
               }, child: const Text('Apagar')),
             ]),

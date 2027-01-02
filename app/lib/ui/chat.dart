@@ -19,8 +19,11 @@ class Conversation extends ConsumerStatefulWidget {
 }
 
 class _ConversationState extends ConsumerState<Conversation> {
-  final _text = TextEditingController(), _scroll = ScrollController();
-  var _count = 0;
+  late final _text = TextEditingController(text: _typed['${ref.read(openProjectProvider)}']);
+  final _scroll = ScrollController();
+  var _count = 0, _sending = false;
+  String? _id;
+  static final _typed = <String, String>{};
   late final _focus = FocusNode(onKeyEvent: (_, e) {
     // Enter envia e Shift+Enter pula linha.
     if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.enter || HardwareKeyboard.instance.isShiftPressed || HardwareKeyboard.instance.isControlPressed) return KeyEventResult.ignored;
@@ -32,6 +35,7 @@ class _ConversationState extends ConsumerState<Conversation> {
 
   @override
   void dispose() {
+    _typed['$_id'] = _text.text;
     _text.dispose();
     _scroll.dispose();
     _focus.dispose();
@@ -53,21 +57,26 @@ class _ConversationState extends ConsumerState<Conversation> {
     final t = _text.text;
     if (t.trim().isEmpty || ref.read(studioProvider).composing != null) return;
     _text.clear();
-    ref.read(studioProvider.notifier).send(t, ready: _ready);
+    _typed.remove('${ref.read(openProjectProvider)}');
+    _sending = true; // a conversa nova nasce agora: o campo continua vazio
+    ref.read(studioProvider.notifier).send(t, ready: _ready).whenComplete(() => _sending = false);
   }
 
   @override
   Widget build(BuildContext context) {
-    final id = ref.watch(openProjectProvider), messages = id == null ? const <ChatMessage>[] : ref.watch(messagesProvider(id)).value ?? const [], w = ref.watch(studioProvider), ready = ref.watch(settingsProvider)['mode'] == 'prompt';
-    ref.listen(openProjectProvider, (_, next) {
-      if (next == null) _text.clear();
+    final id = _id = ref.watch(openProjectProvider), messages = id == null ? const <ChatMessage>[] : ref.watch(messagesProvider(id)).value ?? const [], w = ref.watch(studioProvider), ready = ref.watch(settingsProvider)['mode'] == 'prompt';
+    // O que foi escrito em uma conversa espera nela, sem passar para outra.
+    ref.listen(openProjectProvider, (old, next) {
+      if (_sending) return;
+      _typed['$old'] = _text.text;
+      _text.text = _typed['$next'] ?? '';
     });
     final tasks = {for (final t in ref.watch(tasksProvider).value ?? const <GenTask>[]) t.id: t}, videos = {for (final v in ref.watch(videosProvider).value ?? const <Film>[]) v.id: v};
     final lastDraft = messages.where((m) => m.draft != null).lastOrNull?.id, composing = w.composing != null && w.composing == id, studio = ref.read(studioProvider.notifier), missing = studio.active(ModelKind.video) == null;
     _follow(messages.length + (composing ? 1 : 0));
     return Column(children: [
-      if (missing || w.downloading) Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 8), child: w.downloading ? const DownloadCard() : Panel(onTap: () => ref.read(sectionProvider.notifier).open(Section.models), child: Row(children: [
-        Icon(Icons.download, color: context.colors.primary), const SizedBox(width: 12), Expanded(child: Text(w.downloadError ?? 'Baixe o modelo de vídeo para começar.', style: const TextStyle(height: 1.4))), Icon(Icons.chevron_right, color: context.colors.onSurfaceVariant),
+      if (missing || w.downloading || studio.unfinished.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 8), child: w.downloading || studio.unfinished.isNotEmpty ? const DownloadCard(canDiscard: true) : Panel(onTap: () => ref.read(sectionProvider.notifier).open(Section.models), child: Row(children: [
+        Icon(Icons.download, color: context.colors.primary), const SizedBox(width: 12), Expanded(child: Text('Baixe o modelo de vídeo para começar.', style: const TextStyle(height: 1.4))), Icon(Icons.chevron_right, color: context.colors.onSurfaceVariant),
       ]))),
       Expanded(child: messages.isEmpty && !composing
           ? Center(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(28, 12, 28, 12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -138,7 +147,7 @@ class NeedModelCard extends ConsumerWidget {
       Text(text, style: const TextStyle(height: 1.45, fontSize: 16)), const SizedBox(height: 12),
       Wrap(spacing: 10, runSpacing: 8, children: [
         if (ready && words) FilledButton(onPressed: w.composing != null ? null : () => studio.retry(projectId), child: const Text('Escrever o roteiro')),
-        if (!ready && model != null && !waiting) FilledButton.icon(key: const Key('baixar_modelo'), icon: const Icon(Icons.download, size: 20), label: Text('Baixar ${model.name} (${formatBytes(studio.downloader.missing(model.files))})'), onPressed: () => studio.downloadFor(projectId, kind)),
+        if (!ready && model != null && !waiting) FilledButton.icon(key: const Key('baixar_modelo'), icon: const Icon(Icons.download, size: 20), label: Text('Baixar ${model.name} (${formatBytes(studio.downloader.missing(model.files))})'), onPressed: () => studio.downloadFor(kind)),
         if (words && !ready) OutlinedButton(key: const Key('usar_texto'), onPressed: () => studio.retry(projectId, ready: true), child: const Text('Usar meu texto como prompt')),
       ]),
     ]));

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -16,14 +17,34 @@ class AppDatabase {
   void _changed() => onChange?.call();
 
   static Future<AppDatabase> open(String path, {DatabaseFactory? factory}) async => AppDatabase(await (factory ?? databaseFactoryFfi).openDatabase(path, options: OpenDatabaseOptions(
-        version: 1, singleInstance: factory == null,
+        version: schema, singleInstance: factory == null,
         onConfigure: (d) => d.execute('PRAGMA foreign_keys = ON'),
         onCreate: (d, _) async {
           for (final sql in _schema) {
             await d.execute(sql);
           }
         },
+        onUpgrade: (d, from, _) async {
+          if (from < 2) await d.execute('ALTER TABLE runs ADD COLUMN attempts INTEGER NOT NULL DEFAULT 1');
+        },
       )));
+
+  /// Versão das tabelas. Ao aumentar, acrescente o passo em onUpgrade e um teste com o banco antigo.
+  static const schema = 2;
+
+  /// Guarda uma cópia antes de abrir: uma por semana, e sempre que as tabelas vão mudar.
+  static void backUp(String path) {
+    final f = File(path);
+    if (!f.existsSync() || f.lengthSync() < 100) return;
+    final h = f.openSync()..setPositionSync(60), b = h.readSync(4);
+    h.closeSync();
+    final version = b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3], base = path.replaceFirst(RegExp(r'\.db$'), ''), copy = File('$base-copia.db');
+    if (version > 0 && version < schema) f.copySync('$base-antes-da-versao-$schema.db');
+    if (!copy.existsSync() || DateTime.now().difference(copy.lastModifiedSync()).inDays >= 7) {
+      f.copySync('${copy.path}.novo');
+      File('${copy.path}.novo').renameSync(copy.path);
+    }
+  }
 
   static const _schema = [
     'CREATE TABLE projects(id TEXT PRIMARY KEY, title TEXT NOT NULL, draft TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)',
@@ -35,15 +56,16 @@ class AppDatabase {
     '''CREATE TABLE plans(id TEXT PRIMARY KEY, theme TEXT NOT NULL, day TEXT NOT NULL, minute INTEGER NOT NULL, repeat TEXT NOT NULL, ready INTEGER NOT NULL,
        scenes INTEGER NOT NULL, options TEXT NOT NULL, created_at INTEGER NOT NULL)''',
     '''CREATE TABLE runs(plan_id TEXT NOT NULL REFERENCES plans(id) ON DELETE CASCADE, day TEXT NOT NULL, status TEXT NOT NULL, project_id TEXT NOT NULL, video_id TEXT NOT NULL,
-       error TEXT NOT NULL, PRIMARY KEY(plan_id, day))''',
+       error TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(plan_id, day))''',
     'CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)',
     'CREATE INDEX messages_project ON messages(project_id, created_at)',
   ];
 
-  /// Arruma o que ficou da execução anterior. O vídeo do calendário interrompido é tentado de novo.
+  /// Arruma o que ficou da execução anterior. O vídeo do calendário interrompido é tentado de novo uma vez; se cair outra, espera a pessoa.
   Future<void> cleanUp() async {
     await db.update('tasks', {'status': 'failed', 'error': 'O aplicativo foi fechado durante a criação.'}, where: "status = 'generating'");
-    await db.delete('runs', where: "status = 'running'");
+    await db.update('runs', {'status': 'failed', 'error': 'O computador ou o aplicativo fechou no meio da criação, duas vezes seguidas. Parei de insistir. Toque em Tentar de novo quando quiser.'}, where: "status = 'running' AND attempts >= 2");
+    await db.update('runs', {'status': 'retry'}, where: "status = 'running'");
   }
 
   Future<Map<String, String>> settings() async => {for (final r in await db.query('settings')) r['key'] as String: r['value'] as String};
@@ -101,6 +123,12 @@ class AppDatabase {
     await db.delete('videos', where: 'id = ?', whereArgs: [id]);
     _changed();
   }
+
+  /// Pastas que têm dono: vídeos prontos e criações que pararam há menos de 30 dias e ainda podem continuar.
+  Future<Set<String>> folders() async => {
+        for (final r in await db.query('videos', columns: ['id'])) r['id'] as String,
+        for (final r in await db.rawQuery("SELECT id FROM tasks WHERE status IN ('failed', 'cancelled') AND created_at > ? AND project_id IN (SELECT id FROM projects)", [nowMs() - 30 * 86400000])) r['id'] as String,
+      };
 
   // --- gerações ---
   Future<List<GenTask>> tasks() async => (await db.query('tasks', orderBy: 'created_at DESC')).map(GenTask.fromRow).toList();

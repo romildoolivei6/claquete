@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -23,7 +25,7 @@ class Options extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(settingsProvider);
     final studio = ref.read(studioProvider.notifier), auto = studio.autoGrade(d);
-    String size(Grade g) => '${g.size(d.shape).$1} × ${g.size(d.shape).$2}';
+    String size(Grade g) => '${g.output(d.shape).$1} × ${g.output(d.shape).$2}';
     return Wrap(spacing: 8, runSpacing: 8, children: [
       Choice<Shape>(key: const Key('formato'), label: 'Formato', value: d.shape, options: {for (final s in Shape.values) s: s.label}, details: {for (final s in Shape.values) s: s.use}, onChanged: (v) => onChanged({'shape': v.name})),
       Choice<String>(key: const Key('estilo'), label: 'Estilo', value: d.style, options: {for (final s in styles) s.name: s.name}, onChanged: (v) => onChanged({'style': v})),
@@ -33,7 +35,7 @@ class Options extends ConsumerWidget {
         final f = await Native.pickImage();
         if (f != null) onChanged({'image': f});
       }),
-      FileChoice(key: const Key('trilha'), icon: Icons.music_note_outlined, empty: 'Pôr uma trilha', path: d.music, onClear: () => onChanged({'music': ''}), onPick: () async {
+      FileChoice(key: const Key('trilha'), icon: Icons.music_note_outlined, empty: 'Sem som: pôr uma trilha', path: d.music, onClear: () => onChanged({'music': ''}), onPick: () async {
         final f = await Native.pickMusic();
         if (f != null) onChanged({'music': f});
       }),
@@ -75,7 +77,10 @@ class PlanCard extends ConsumerWidget {
         Expanded(child: SelectableText(s.text, style: const TextStyle(height: 1.45, fontSize: 15.5))),
         if (editable) ...[
           IconButton(key: Key('cena_$i'), tooltip: 'Mudar a cena ${i + 1}', iconSize: 18, style: _small, constraints: const BoxConstraints.tightFor(width: 34, height: 28), padding: EdgeInsets.zero, icon: const Icon(Icons.edit_outlined), onPressed: () => _edit(context, studio, i)),
-          if (d.scenes.length > 1) IconButton(tooltip: 'Tirar a cena ${i + 1}', iconSize: 18, style: _small, constraints: const BoxConstraints.tightFor(width: 34, height: 28), padding: EdgeInsets.zero, icon: const Icon(Icons.delete_outline), onPressed: () => studio.editScenes(projectId, [for (final (k, x) in d.scenes.indexed) if (k != i) x])),
+          if (d.scenes.length > 1) IconButton(tooltip: 'Tirar a cena ${i + 1}', iconSize: 18, style: _small, constraints: const BoxConstraints.tightFor(width: 34, height: 28), padding: EdgeInsets.zero, icon: const Icon(Icons.delete_outline), onPressed: () {
+            studio.editScenes(projectId, [for (final (k, x) in d.scenes.indexed) if (k != i) x]);
+            context.toast('Cena ${i + 1} retirada.', action: SnackBarAction(label: 'Desfazer', onPressed: () => studio.editScenes(projectId, d.scenes)));
+          }),
         ] else const SizedBox(width: 6),
       ])),
       if (!editable) const SizedBox(height: 16) else ...[
@@ -83,7 +88,7 @@ class PlanCard extends ConsumerWidget {
         Padding(padding: const EdgeInsets.fromLTRB(18, 10, 18, 0), child: Options(d, onChanged: (v) => studio.editDraft(projectId, v))),
         if (d.scenes.length > 1) Padding(padding: const EdgeInsets.fromLTRB(6, 6, 18, 0), child: CheckboxListTile(key: const Key('ligadas'), dense: true, controlAffinity: ListTileControlAffinity.leading, title: const Text('Continuar cada cena de onde a anterior parou'), subtitle: const Text('Bom para uma ação seguida, no mesmo lugar'), value: d.linked, onChanged: (v) => studio.editDraft(projectId, {'linked': v}))),
         Padding(padding: const EdgeInsets.fromLTRB(18, 14, 18, 18), child: Row(children: [
-          FilledButton.icon(key: const Key('gerar'), icon: const Icon(Icons.movie_creation_outlined, size: 20), label: const Text('Gerar vídeo'), onPressed: w.busy || w.composing != null ? null : () => studio.generate(projectId, d)), const SizedBox(width: 16),
+          FilledButton.icon(key: const Key('gerar'), icon: const Icon(Icons.movie_creation_outlined, size: 20), label: const Text('Gerar vídeo'), onPressed: w.locked ? null : () => studio.generate(projectId, d)), const SizedBox(width: 16),
           Expanded(child: Text(w.busy ? 'Espere a criação atual terminar.' : '${formatDuration(d.totalSeconds * 1000)} de vídeo. Leva cerca de ${about(studio.estimateSeconds(d))} neste computador${studio.calibrated(d) ? '' : ', pela minha estimativa'}.', key: const Key('tempo'), style: muted)),
         ])),
       ],
@@ -99,7 +104,7 @@ class TaskCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final w = ref.watch(studioProvider), studio = ref.read(studioProvider.notifier), muted = TextStyle(color: context.colors.onSurfaceVariant, height: 1.4), title = t.request.title.isEmpty ? 'Seu vídeo' : t.request.title;
     if (w.generating == t.id) {
-      final f = w.progress.fraction, spent = (nowMs() - w.startedAt) / 1000, left = f > 0.3 ? spent / f * (1 - f) : studio.estimateSeconds(t.request) - spent, shape = (t.request.grade ?? Grade.draft).size(t.request.shape);
+      final f = w.progress.fraction, spent = (nowMs() - w.startedAt) / 1000, left = f > 0.3 ? spent / f * (1 - f) : studio.estimateSeconds(t.request) - spent, shape = (t.request.grade ?? Grade.draft).output(t.request.shape);
       return Panel(key: const Key('gerando'), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         ClipRRect(borderRadius: BorderRadius.circular(8), child: SizedBox(width: 176, height: 176 * (shape.$2 / shape.$1).clamp(0.5, 1.25), child: w.preview == 0 ? ColoredBox(color: context.colors.surfaceContainerHigh, child: Icon(Icons.movie_filter_outlined, size: 32, color: context.colors.onSurfaceVariant)) : _Preview(w.preview))), const SizedBox(width: 18),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -110,11 +115,41 @@ class TaskCard extends ConsumerWidget {
         ])),
       ]));
     }
+    final done = t.status == 'completed' ? const <int>[] : studio.finishedScenes(t), total = t.request.scenes.length;
     return Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [Icon(t.status == 'failed' ? Icons.error_outline : Icons.block, color: t.status == 'failed' ? context.colors.error : context.colors.onSurfaceVariant), const SizedBox(width: 10), Expanded(child: Text(t.status == 'cancelled' ? 'Criação cancelada' : t.status == 'completed' ? '"$title" foi apagado' : '"$title" não ficou pronto', style: const TextStyle(fontWeight: FontWeight.w600)))]),
       if (t.error.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(t.error, style: const TextStyle(height: 1.4))),
-      Align(alignment: Alignment.centerRight, child: TextButton(onPressed: w.busy ? null : () => studio.generate(t.projectId, t.request), child: const Text('Gerar de novo'))),
+      if (done.isNotEmpty) ...[
+        const SizedBox(height: 12), SceneStrip(t.id, done), const SizedBox(height: 8),
+        Text('${plural(done.length, 'cena ficou pronta', 'cenas ficaram prontas')}, de $total. Elas ficam guardadas por 30 dias.', style: muted),
+      ],
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, runSpacing: 4, children: [
+        if (done.isNotEmpty) FilledButton(key: const Key('continuar_criacao'), onPressed: w.locked ? null : () => studio.resume(t), child: Text(done.length == total ? 'Montar o vídeo' : 'Criar ${total - done.length == 1 ? 'a que falta' : 'as ${total - done.length} que faltam'}')),
+        if (done.isNotEmpty && done.length < total) OutlinedButton(key: const Key('montar_prontas'), onPressed: w.locked ? null : () => studio.joinFinished(t), child: const Text('Montar só com as prontas')),
+        TextButton(onPressed: w.locked ? null : () => studio.generate(t.projectId, t.request), child: Text(done.isEmpty ? 'Gerar de novo' : 'Começar do zero')),
+      ]),
     ]));
+  }
+}
+
+/// Uma tira com uma imagem de cada cena.
+class SceneStrip extends ConsumerWidget {
+  const SceneStrip(this.id, this.scenes, {super.key, this.height = 54, this.selected, this.onTap});
+  final String id;
+  final List<int> scenes;
+  final double height;
+  final int? selected;
+  final ValueChanged<int>? onTap;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final paths = ref.watch(bootProvider).paths;
+    return Wrap(spacing: 6, runSpacing: 6, children: [
+      for (final i in scenes) Semantics(button: onTap != null, selected: selected == i, label: 'Cena ${i + 1}', child: Material(color: Colors.transparent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6), side: BorderSide(color: selected == i ? context.colors.primary : context.colors.outlineVariant, width: selected == i ? 2.5 : 1)), clipBehavior: Clip.antiAlias, child: InkWell(key: Key('tira_$i'), onTap: onTap == null ? null : () => onTap!(i), child: Stack(children: [
+            Padding(padding: const EdgeInsets.all(2), child: Image.file(File(paths.still(id, i)), height: height, fit: BoxFit.contain, cacheHeight: (height * MediaQuery.devicePixelRatioOf(context)).round(), excludeFromSemantics: true, errorBuilder: (_, _, _) => SizedBox(width: height * 1.6, height: height, child: const Icon(Icons.movie_outlined, size: 20)))),
+            Positioned(left: 5, top: 5, child: Container(padding: const EdgeInsets.symmetric(horizontal: 5), decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(3)), child: Text('${i + 1}', style: const TextStyle(color: Colors.white, fontSize: 12)))),
+          ])))),
+    ]);
   }
 }
 
@@ -141,19 +176,8 @@ class VideoCard extends ConsumerWidget {
   final Film v;
 
   Future<void> _redo(BuildContext context, Studio studio) async {
-    var i = 0;
-    final text = TextEditingController(text: v.params.scenes.first.text);
-    final ok = await showDialog<bool>(context: context, builder: (c) => StatefulBuilder(builder: (c, set) => AlertDialog(title: const Text('Refazer uma cena'), content: SizedBox(width: 460, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (v.params.scenes.length > 1) Padding(padding: const EdgeInsets.only(bottom: 14), child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: SegmentedButton<int>(showSelectedIcon: false, segments: [for (var k = 0; k < v.params.scenes.length; k++) ButtonSegment(value: k, label: Text('${k + 1}'))], selected: {i}, onSelectionChanged: (s) => set(() {
-            i = s.first;
-            text.text = v.params.scenes[i].text;
-          })))),
-          TextField(controller: text, minLines: 3, maxLines: 6, maxLength: 600, decoration: const InputDecoration(counterText: '')), const SizedBox(height: 10),
-          Text('As outras cenas ficam como estão, e o vídeo atual continua em Meus vídeos.', style: TextStyle(color: c.colors.onSurfaceVariant, height: 1.4)),
-        ])), actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Voltar')), FilledButton(key: const Key('refazer_ok'), onPressed: () => Navigator.pop(c, true), child: const Text('Refazer'))])));
-    final description = text.text.trim();
-    text.dispose();
-    if (ok == true && description.isNotEmpty) await studio.redoScene(v, i, description);
+    final r = await showDialog<(int, String)>(context: context, builder: (_) => _RedoDialog(v));
+    if (r != null) await studio.redoScene(v, r.$1, r.$2);
   }
 
   @override
@@ -162,16 +186,54 @@ class VideoCard extends ConsumerWidget {
     return Align(alignment: Alignment.centerLeft, child: ConstrainedBox(constraints: BoxConstraints(maxWidth: tall ? 360 : v.width == v.height ? 480 : 640), child: Panel(key: Key('video_${v.id}'), padding: const EdgeInsets.all(14), color: context.colors.primaryContainer, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       VideoBox(v, key: ValueKey('tela_${v.id}')), const SizedBox(height: 12),
       Text(v.title, style: display(context, 20)), const SizedBox(height: 2),
-      Text('${formatDuration(v.durationMs)}, ${v.width} × ${v.height}, criado em ${about(v.tookS)}', style: muted), const SizedBox(height: 12),
+      Text('${formatDuration(v.durationMs)}, ${v.width} × ${v.height}, ${v.params.music.isEmpty ? 'sem som' : 'com trilha'}, criado em ${about(v.tookS)}', style: muted), const SizedBox(height: 12),
+      if (v.params.notes.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 12), child: Row(key: const Key('avisos'), crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.warning_amber_rounded, size: 20, color: context.colors.error), const SizedBox(width: 8), Expanded(child: Text('Assista antes de usar. ${v.params.notes.join(' ')}', style: const TextStyle(height: 1.4)))])),
       Wrap(spacing: 8, runSpacing: 4, children: [
         FilledButton.icon(key: const Key('baixar_video'), icon: const Icon(Icons.download, size: 20), label: const Text('Baixar'), onPressed: () => saveVideo(context, studio, v)),
-        TextButton.icon(key: const Key('refazer'), icon: const Icon(Icons.replay, size: 18), label: const Text('Refazer cena'), onPressed: w.busy ? null : () => _redo(context, studio)),
-        TextButton.icon(key: const Key('trocar_trilha'), icon: const Icon(Icons.music_note_outlined, size: 18), label: Text(v.params.music.isEmpty ? 'Pôr trilha' : 'Trocar trilha'), onPressed: w.busy ? null : () async {
+        TextButton.icon(key: const Key('refazer'), icon: const Icon(Icons.replay, size: 18), label: const Text('Refazer cena'), onPressed: w.locked ? null : () => _redo(context, studio)),
+        TextButton.icon(key: const Key('trocar_trilha'), icon: const Icon(Icons.music_note_outlined, size: 18), label: Text(v.params.music.isEmpty ? 'Pôr trilha' : 'Trocar trilha'), onPressed: w.locked ? null : () async {
           final f = await Native.pickMusic();
           if (f != null) await studio.changeMusic(v, f);
         }),
-        if (ref.watch(openProjectProvider) == v.projectId) TextButton.icon(key: const Key('outra_versao'), icon: const Icon(Icons.refresh, size: 18), label: const Text('Outra versão'), onPressed: w.busy ? null : () => studio.generate(v.projectId, v.params.withFields({'seed': null}))),
+        if (v.params.grade == Grade.draft) TextButton.icon(key: const Key('melhorar'), icon: const Icon(Icons.hd_outlined, size: 20), label: const Text('Fazer em qualidade padrão'), onPressed: w.locked ? null : () async {
+          final time = about(studio.estimateSeconds(v.params.withFields({'grade': Grade.standard.name, 'redo': null})));
+          if (await confirm(context, title: 'Fazer em qualidade padrão?', text: 'O roteiro é o mesmo, mas a imagem é criada de novo: fica parecida, não igual. Leva cerca de $time. O rascunho continua em Meus vídeos.', action: 'Fazer')) await studio.upgrade(v, Grade.standard);
+        }),
+        if (ref.watch(openProjectProvider) == v.projectId) TextButton.icon(key: const Key('outra_versao'), icon: const Icon(Icons.refresh, size: 18), label: const Text('Outra versão'), onPressed: w.locked ? null : () => studio.generate(v.projectId, v.params.withFields({'seed': null}))),
       ]),
     ]))));
   }
+}
+
+class _RedoDialog extends StatefulWidget {
+  const _RedoDialog(this.v);
+  final Film v;
+  @override
+  State<_RedoDialog> createState() => _RedoDialogState();
+}
+
+class _RedoDialogState extends State<_RedoDialog> {
+  late final _scenes = widget.v.params.scenes;
+
+  /// O que a pessoa já escreveu em cada cena não se perde ao olhar outra.
+  late final _texts = [for (final s in _scenes) TextEditingController(text: s.text)];
+  var _i = 0;
+
+  @override
+  void dispose() {
+    for (final c in _texts) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(title: const Text('Refazer uma cena'), content: SizedBox(width: 480, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (_scenes.length > 1) Padding(padding: const EdgeInsets.only(bottom: 14), child: SceneStrip(widget.v.id, [for (var k = 0; k < _scenes.length; k++) k], selected: _i, onTap: (k) => setState(() => _i = k))),
+        TextField(key: const Key('texto_cena'), controller: _texts[_i], minLines: 3, maxLines: 6, maxLength: 600, decoration: InputDecoration(labelText: 'Cena ${_i + 1}', counterText: ''), onChanged: (_) => setState(() {})), const SizedBox(height: 10),
+        Text('As outras cenas ficam como estão, e o vídeo atual continua em Meus vídeos.', style: TextStyle(color: context.colors.onSurfaceVariant, height: 1.4)),
+      ]))), actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Voltar')),
+        FilledButton(key: const Key('refazer_ok'), onPressed: _texts[_i].text.trim().isEmpty ? null : () => Navigator.pop(context, (_i, _texts[_i].text.trim())), child: Text('Refazer a cena ${_i + 1}')),
+      ]);
 }

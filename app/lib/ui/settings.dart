@@ -8,6 +8,7 @@ import '../ai/engines.dart';
 import '../ai/models.dart';
 import '../core/util.dart';
 import '../data/state.dart';
+import '../services/log.dart';
 import '../services/native.dart';
 import 'models_ui.dart';
 import 'theme.dart';
@@ -32,7 +33,7 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
 
   Future<void> _moveModels(Studio studio) async {
     final w = ref.read(studioProvider);
-    if (w.busy || w.downloading || w.composing != null) return context.toast('Espere o trabalho atual terminar.');
+    if (w.locked || w.downloading) return context.toast('Espere o trabalho atual terminar.');
     final to = await Native.pickFolder('Pasta para os modelos de IA');
     if (to == null || !mounted) return;
     setState(() => _moving = 'Movendo os modelos...');
@@ -46,7 +47,7 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
       'Claquete ${b.version}', d.system, 'Processador: ${d.cpu}, ${d.cores} núcleos, ${d.logical} linhas, ${d.features}; ${d.threads} em uso', 'Memória: ${d.ramMb} MB, ${d.ramFreeMb} MB livres; disco: ${d.freeMb} MB livres',
       'Placas no Windows: ${d.cards.map((c) => '${c.name} ${c.vramMb} MB driver ${c.driver}').join('; ')}', 'Placas no motor: ${(studio.gpus ?? const <Gpu>[]).map((g) => '${g.id} ${g.name} ${g.vramMb} MB').join('; ')}', 'Em uso: ${d.gpu?.name ?? 'processador'} (${s['processing'] ?? 'auto'})',
       'Teste: ${s['tested'] ?? 'nenhum'}; com falha: ${studio.broken.join(', ')}; modo rápido: ${[for (final g in studio.gpus ?? const <Gpu>[]) if (s['fast_${g.id}'] == '1') g.id].join(', ')}', 'Velocidades: ${[for (final k in s.keys) if (k.startsWith('speed_')) '$k=${s[k]}'].join(', ')}',
-      'Modelos: ${[for (final k in ModelKind.values) studio.active(k)?.name ?? '-'].join(', ')}', if (lastLog.isNotEmpty) '\nÚltimo erro do motor:\n$lastLog',
+      'Modelos: ${[for (final k in ModelKind.values) studio.active(k)?.name ?? '-'].join(', ')}', if (lastLog.isNotEmpty) '\nÚltimo erro do motor:\n$lastLog', '\nRegistro:\n${Log.tail(3000)}',
     ].join('\n')));
     if (mounted) context.toast('Diagnóstico copiado. Ele não inclui suas ideias nem conversas.');
   }
@@ -69,7 +70,7 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
     return PageFrame(key: const Key('configuracoes'), title: 'Configurações', children: [
       part('Seu computador', const [ComputerFacts(full: true)]),
       part('Onde calcular', [
-        RadioGroup<String>(groupValue: mode, onChanged: (v) => w.busy ? context.toast('Espere a criação atual terminar.') : save.set('processing', v!), child: Column(children: [
+        RadioGroup<String>(groupValue: mode, onChanged: (v) => w.locked ? context.toast('Espere a criação atual terminar.') : save.set('processing', v!), child: Column(children: [
           option('auto', 'Automático', d.gpu != null && mode == 'auto' ? 'Usando ${d.gpu!.name}.' : mode == 'auto' ? 'Usando o processador.' : 'O aplicativo escolhe o mais rápido.'),
           for (final g in gpus ?? const <Gpu>[]) option(g.id, g.name, '${formatBytes(g.vramMb * 1048576)}${g.integrated ? ', divididos com o computador' : ' de memória de vídeo'}.${studio.broken.contains(g.id) ? ' No teste, a imagem saiu errada ou ela falhou: não recomendo.' : measured(g.id)}'),
           option('cpu', 'Processador', '${d.cpu.isEmpty ? 'Funciona em qualquer computador' : d.cpu}.'),
@@ -84,8 +85,8 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
           Text('Testando: ${w.testing}', style: const TextStyle(fontWeight: FontWeight.w600)), const SizedBox(height: 8),
           Row(children: [Expanded(child: LinearProgressIndicator(value: w.progress.fraction == 0 ? null : w.progress.fraction, minHeight: 6, borderRadius: BorderRadius.circular(4))), const SizedBox(width: 12), TextButton(onPressed: studio.cancelGeneration, child: const Text('Parar'))]),
         ] else if ((gpus ?? const []).isNotEmpty) Row(children: [
-          OutlinedButton.icon(key: const Key('testar'), icon: const Icon(Icons.speed), label: const Text('Testar a placa'), onPressed: w.busy ? null : () => guard(context, studio.testCards)), const SizedBox(width: 14),
-          Expanded(child: Text('Cria a mesma imagem no processador e na placa, compara o resultado e escolhe o mais rápido. Leva alguns minutos.', style: muted)),
+          OutlinedButton.icon(key: const Key('testar'), icon: const Icon(Icons.speed), label: const Text('Testar a placa'), onPressed: w.locked ? null : () => guard(context, studio.testCards)), const SizedBox(width: 14),
+          Expanded(child: Text('Cria a mesma cena curta no processador e na placa, compara os quadros, com as cores, e escolhe o mais rápido. Leva alguns minutos.', style: muted)),
         ]),
       ]),
       part('Calendário', [
@@ -126,9 +127,16 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
         for (final (k, t) in const [('Enter', 'Enviar a mensagem'), ('Shift + Enter', 'Pular linha'), ('Ctrl + Enter', 'Gerar o vídeo da conversa'), ('Ctrl + N', 'Novo vídeo'), ('Ctrl + 1 a 4', 'Conversa, Calendário, Meus vídeos e Modelos'), ('Ctrl + ,', 'Configurações'), ('Ctrl + clique', 'Marcar vários dias no calendário')])
           Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(children: [SizedBox(width: 150, child: Text(k, style: const TextStyle(fontWeight: FontWeight.w600))), Expanded(child: Text(t))])),
       ]),
+      part('Ajuda', [
+        for (final (q, a) in _help) Theme(data: Theme.of(context).copyWith(dividerColor: Colors.transparent), child: ExpansionTile(tilePadding: EdgeInsets.zero, childrenPadding: const EdgeInsets.only(bottom: 12), expandedCrossAxisAlignment: CrossAxisAlignment.start, expandedAlignment: Alignment.centerLeft, title: Text(q, style: const TextStyle(fontWeight: FontWeight.w600)), children: [Text(a, style: muted)])),
+      ]),
       part('Sobre', [
         Text('Claquete ${ref.read(bootProvider).version}', style: const TextStyle(fontWeight: FontWeight.w600)), const SizedBox(height: 4),
         Text('Os vídeos são criados por inteligência artificial neste computador. Ao publicar, diga que a imagem é gerada por IA quando a rede pedir.', style: muted), const SizedBox(height: 10),
+        const Text('Privacidade', style: TextStyle(fontWeight: FontWeight.w600)), const SizedBox(height: 2),
+        Text('O Claquete não tem conta, anúncio nem rastreamento. Ideias, roteiros e vídeos ficam só neste computador. A internet é usada apenas para baixar os modelos, do site Hugging Face.', style: muted), const SizedBox(height: 10),
+        const Text('Direitos', style: TextStyle(fontWeight: FontWeight.w600)), const SizedBox(height: 2),
+        Text('Use fotos e músicas suas ou com autorização. Não crie vídeos que enganem sobre pessoas reais. O resultado pode, por acaso, lembrar obras existentes: assista antes de publicar. O aplicativo não cobra nem limita o uso dos vídeos.', style: muted), const SizedBox(height: 12),
         Wrap(spacing: 8, children: [
           OutlinedButton.icon(key: const Key('diagnostico'), icon: const Icon(Icons.copy, size: 18), label: const Text('Copiar o diagnóstico'), onPressed: () => _copyReport(studio)),
           TextButton(onPressed: () => showLicensePage(context: context, applicationName: 'Claquete', applicationVersion: ref.read(bootProvider).version), child: const Text('Licenças')),
@@ -137,3 +145,12 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
     ]);
   }
 }
+
+const _help = [
+  ('Por que demora tanto?', 'Cada quadro é desenhado aqui, sem servidor. Uma placa de vídeo dedicada é dezenas de vezes mais rápida que o processador. Para testar uma ideia, use a qualidade Rascunho e cenas de 2 ou 3 segundos.'),
+  ('O personagem muda de uma cena para outra', 'Cada cena é criada separada. Descreva o personagem do mesmo jeito em todas, com cor, roupa e idade, ou ligue a opção de continuar cada cena de onde a anterior parou.'),
+  ('As cores piscam ou a imagem sai estranha', 'O Claquete confere cada cena e tenta de novo quando vê cores piscando, imagem preta ou parada. Se ainda sair assim, ele avisa: refaça a cena ou mude a descrição.'),
+  ('O vídeo pode ter voz?', 'Não. O modelo cria só imagens. Você pode pôr uma música sua como trilha.'),
+  ('Cancelei ou a luz caiu no meio', 'As cenas prontas ficam guardadas por 30 dias. Abra a conversa e toque em criar as que faltam.'),
+  ('O calendário funciona com o computador desligado?', 'Não. Se o computador estiver desligado na hora, o vídeo mais recente é criado quando o Claquete abrir.'),
+];

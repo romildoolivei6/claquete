@@ -240,17 +240,20 @@ void NativeChannel::Handle(const flutter::MethodCall<EncodableValue>& call, std:
     ::ShellExecuteW(window_, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     result->Success();
   } else if (method == "guard") {
-    if (HANDLE child = ::OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, FALSE, static_cast<DWORD>(Number(args, "pid")))) {
+    if (HANDLE child = ::OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE | PROCESS_SET_INFORMATION, FALSE, static_cast<DWORD>(Number(args, "pid")))) {
       ::AssignProcessToJobObject(job_, child);
+      ::SetPriorityClass(child, BELOW_NORMAL_PRIORITY_CLASS);  // o resto do computador continua respondendo
       ::CloseHandle(child);
     }
     result->Success();
   } else if (method == "working") {
     ::SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);  // o computador não dorme no meio do trabalho
+    working_ = true;
     Progress(Number(args, "percent"));
     result->Success();
   } else if (method == "idle") {
     ::SetThreadExecutionState(ES_CONTINUOUS);
+    working_ = false;
     Progress(-2);
     result->Success();
   } else if (method == "finished") {
@@ -289,6 +292,10 @@ void NativeChannel::Notice(const std::wstring& title, const std::wstring& text) 
   if (hidden_ || title.empty()) return;
   FLASHWINFO flash = {sizeof(flash), window_, FLASHW_TRAY | FLASHW_TIMERNOFG, 3, 0};
   ::FlashWindowEx(&flash);
+}
+
+bool NativeChannel::MayClose() const {
+  return !working_ || ::MessageBoxW(window_, L"O Claquete ainda est\u00E1 trabalhando. Se fechar agora, a cena em cria\u00E7\u00E3o se perde; as cenas prontas e os downloads continuam depois.\n\nFechar mesmo assim?", L"Claquete", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES;
 }
 
 void NativeChannel::ClearNotice() {

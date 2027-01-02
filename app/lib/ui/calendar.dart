@@ -38,13 +38,21 @@ class _CalendarViewState extends ConsumerState<CalendarView> {
   var _many = false, _writing = false;
   Plan? _editing;
 
+  /// Em janela estreita: o dia escolhido está aberto por cima do calendário.
+  var _open = false;
+
+  /// Temas que a pessoa começou a escrever e ainda não agendou.
+  final _drafts = <String, String>{};
+
   void _go(int year, int month) => setState(() => _month = DateTime(year, month));
 
   void _pick(DateTime d) => setState(() {
+        _open = !_many;
         if (_many || HardwareKeyboard.instance.isControlPressed) {
           if (dayNumber(d) < dayNumber(_today)) return;
           _many = true;
           _days.contains(d) ? _days.remove(d) : _days.add(d);
+          _open = false;
           if (_writing && _editing != null) _writing = false;
         } else {
           _days = {d};
@@ -58,6 +66,7 @@ class _CalendarViewState extends ConsumerState<CalendarView> {
         _writing = false;
         _editing = null;
         if (_many) {
+          _open = false;
           _many = false;
           _days = {_days.isEmpty ? _today : (_days.toList()..sort()).first};
         }
@@ -66,8 +75,12 @@ class _CalendarViewState extends ConsumerState<CalendarView> {
   @override
   Widget build(BuildContext context) {
     final plans = ref.watch(plansProvider).value ?? const <Plan>[], runs = {for (final r in ref.watch(runsProvider).value ?? const <Run>[]) '${r.planId} ${r.day}': r}, cells = monthGrid(_month.year, _month.month), line = BorderSide(color: context.colors.outlineVariant);
-    return Row(children: [
-      Expanded(child: Padding(padding: const EdgeInsets.fromLTRB(28, 22, 20, 20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    return LayoutBuilder(builder: (context, room) {
+    // Em janela estreita, o dia abre por cima do calendário, para os quadrados não ficarem apertados.
+    final narrow = room.maxWidth < 1000, panel = SizedBox(width: 372, child: Material(elevation: narrow ? 8 : 0, color: context.colors.surfaceContainerLow, shape: Border(left: line), child: _writing && _days.isNotEmpty
+          ? PlanForm(key: ValueKey('${_editing?.id}'), days: _days.toList()..sort(), plan: _editing, drafts: _drafts, onDone: _close)
+          : _many ? _many0(context) : _day(context, _days.first, plans, runs, narrow)));
+    final month = Padding(padding: EdgeInsets.fromLTRB(narrow ? 18 : 28, 22, narrow ? 14 : 20, 20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Wrap(spacing: 6, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
           Row(mainAxisSize: MainAxisSize.min, children: [
             IconButton(key: const Key('mes_antes'), tooltip: 'Mês anterior', icon: const Icon(Icons.chevron_left), onPressed: () => _go(_month.year, _month.month - 1)),
@@ -85,6 +98,7 @@ class _CalendarViewState extends ConsumerState<CalendarView> {
             _many = v;
             _writing = false;
             _editing = null;
+            _open = false;
             _days = v ? {} : {_today};
           })),
         ]), const SizedBox(height: 14),
@@ -92,11 +106,17 @@ class _CalendarViewState extends ConsumerState<CalendarView> {
         Expanded(child: DecoratedBox(decoration: BoxDecoration(border: Border(top: line, left: line)), child: Column(children: [
           for (var r = 0; r < cells.length ~/ 7; r++) Expanded(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final d in cells.sublist(r * 7, r * 7 + 7)) Expanded(child: _Cell(d, key: Key('dia_${dayKey(d)}'), faded: d.month != _month.month, past: dayNumber(d) < dayNumber(_today), today: d == _today, selected: _days.contains(d), plans: [for (final p in plans) if (p.on(d)) p], runs: runs, onTap: () => _pick(d)))])),
         ]))),
-      ]))),
-      SizedBox(width: 372, child: Material(color: context.colors.surfaceContainerLow, shape: Border(left: line), child: _writing && _days.isNotEmpty
-          ? PlanForm(key: ValueKey('${_editing?.id}'), days: _days.toList()..sort(), plan: _editing, onDone: _close)
-          : _many ? _many0(context) : _day(context, _days.first, plans, runs))),
-    ]);
+      ]));
+    if (!narrow) return Row(children: [Expanded(child: month), panel]);
+    return Stack(children: [Positioned.fill(bottom: _many && !_writing ? 72 : 0, child: month), if (_many && !_writing) Positioned(left: 0, right: 0, bottom: 0, height: 72, child: Material(color: context.colors.surfaceContainerLow, shape: Border(top: line), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 18), child: Row(children: [
+      Expanded(child: Text(_days.isEmpty ? 'Toque nos dias que quiser' : plural(_days.length, 'dia marcado', 'dias marcados'), style: const TextStyle(fontWeight: FontWeight.w600))),
+      TextButton(onPressed: _close, child: const Text('Cancelar')), const SizedBox(width: 8),
+      FilledButton(key: const Key('dar_temas'), onPressed: _days.isEmpty ? null : () => setState(() => _writing = _open = true), child: const Text('Dar os temas')),
+    ])))), if (_open) ...[
+      Positioned.fill(child: GestureDetector(key: const Key('fechar_dia'), behavior: HitTestBehavior.opaque, onTap: () => setState(() => _open = false), child: const ColoredBox(color: Colors.black26))),
+      Positioned(top: 0, bottom: 0, right: 0, child: panel),
+    ]]);
+    });
   }
 
   Widget _many0(BuildContext context) => Padding(padding: const EdgeInsets.all(22), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -106,10 +126,10 @@ class _CalendarViewState extends ConsumerState<CalendarView> {
         TextButton(onPressed: _close, child: const Text('Cancelar')),
       ]));
 
-  Widget _day(BuildContext context, DateTime d, List<Plan> plans, Map<String, Run> runs) {
+  Widget _day(BuildContext context, DateTime d, List<Plan> plans, Map<String, Run> runs, bool narrow) {
     final list = [for (final p in plans) if (p.on(d)) p]..sort((a, b) => a.minute - b.minute), past = dayNumber(d) < dayNumber(_today), muted = TextStyle(color: context.colors.onSurfaceVariant, height: 1.45);
     return ListView(padding: const EdgeInsets.fromLTRB(20, 24, 20, 20), children: [
-      Text(dayName(d)[0].toUpperCase() + dayName(d).substring(1), style: display(context, 21)), const SizedBox(height: 14),
+      Row(children: [Expanded(child: Text(dayName(d)[0].toUpperCase() + dayName(d).substring(1), style: display(context, 21))), if (narrow) IconButton(tooltip: 'Fechar', icon: const Icon(Icons.close, size: 20), onPressed: () => setState(() => _open = false))]), const SizedBox(height: 14),
       for (final p in list) Padding(padding: const EdgeInsets.only(bottom: 12), child: _PlanTile(p, d, runs['${p.id} ${dayKey(d)}'], past: past, onEdit: () => setState(() {
             _editing = p;
             _writing = true;
@@ -122,7 +142,7 @@ class _CalendarViewState extends ConsumerState<CalendarView> {
 }
 
 (IconData, Color) _look(BuildContext c, Run? r, bool late) => switch (r?.status) {
-      'completed' => (Icons.check_circle, c.colors.secondary), 'failed' => (Icons.error_outline, c.colors.error), 'running' => (Icons.movie_filter_outlined, c.colors.primary), _ => (Icons.schedule, late ? c.colors.onSurfaceVariant : c.colors.primary)
+      'completed' => (Icons.check_circle, c.colors.secondary), 'failed' => (Icons.error_outline, c.colors.error), 'running' => (Icons.movie_filter_outlined, c.colors.primary), 'retry' => (Icons.replay, c.colors.primary), _ => (Icons.schedule, late ? c.colors.onSurfaceVariant : c.colors.primary)
     };
 
 class _Cell extends StatelessWidget {
@@ -143,7 +163,7 @@ class _Cell extends StatelessWidget {
           Container(width: 24, height: 22, alignment: Alignment.center, decoration: today ? const BoxDecoration(color: amber, borderRadius: BorderRadius.all(Radius.circular(5))) : null, child: Text('${d.day}', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: today ? const Color(0xFF1D1503) : faded || past ? context.colors.onSurfaceVariant : null))),
           for (final p in list.take(show)) Builder(builder: (context) {
             final (icon, color) = _look(context, runs['${p.id} ${dayKey(d)}'], past);
-            return SizedBox(height: 20.0 * lines, child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Padding(padding: const EdgeInsets.only(top: 3), child: Icon(icon, size: 13, color: color)), const SizedBox(width: 4), Expanded(child: Text(p.theme, maxLines: lines, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, height: 1.3)))]));
+            return SizedBox(height: 20.0 * lines, child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Padding(padding: const EdgeInsets.only(top: 3), child: Icon(icon, size: 13, color: color)), const SizedBox(width: 4), Expanded(child: Text('${p.time} ${p.theme}', maxLines: lines, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, height: 1.3)))]));
           }),
           if (list.length > show) SizedBox(height: 18, child: Text(show == 0 ? '${list.length}' : 'mais ${list.length - show}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: context.colors.onSurfaceVariant))),
         ]);
@@ -163,7 +183,7 @@ class _PlanTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final studio = ref.read(studioProvider.notifier), r = run, video = (ref.watch(videosProvider).value ?? const <Film>[]).where((v) => v.id == r?.videoId).firstOrNull, late = r == null && p.at(day).isBefore(DateTime.now()), muted = TextStyle(color: context.colors.onSurfaceVariant, fontSize: 13.5, height: 1.4);
     final (icon, color) = _look(context, r, past);
-    final status = switch (r?.status) { 'completed' => video == null ? 'Criado, mas o vídeo foi apagado' : 'Pronto', 'failed' => r!.error, 'running' => 'Criando agora', _ => late ? (past ? 'Não foi criado: o aplicativo estava fechado' : 'Na fila: começa quando o computador estiver livre') : '${p.ready ? 'Prompt pronto' : plural(p.scenes, 'cena', 'cenas')}, ${p.options.shape.label.toLowerCase()}, ${p.options.style.toLowerCase()}' };
+    final status = switch (r?.status) { 'completed' => video == null ? 'Criado, mas o vídeo foi apagado' : 'Pronto', 'failed' => r!.error, 'running' => 'Criando agora', 'retry' => studio.paused ? 'Espera o calendário sair da pausa' : 'Vai continuar quando o computador estiver livre', _ => late ? (past ? 'Não foi criado: o Claquete estava fechado ou em pausa' : studio.paused ? 'O calendário está em pausa' : 'Na fila: começa quando o computador estiver livre') : '${p.ready ? 'Prompt pronto' : plural(p.scenes, 'cena', 'cenas')}, ${p.options.shape.label.toLowerCase()}, ${p.options.style.toLowerCase()}' };
     void open() {
       ref.read(openProjectProvider.notifier).open(r!.projectId);
       ref.read(sectionProvider.notifier).open(Section.chat);
@@ -172,11 +192,13 @@ class _PlanTile extends ConsumerWidget {
     return Panel(key: Key('tema_${p.id}'), padding: const EdgeInsets.fromLTRB(14, 12, 8, 8), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [Icon(icon, size: 17, color: color), const SizedBox(width: 6), Text(p.time, style: const TextStyle(fontWeight: FontWeight.w600)), if (p.repeat != Repeat.none) Text('  ${p.repeat.label.toLowerCase()}', style: muted)]), const SizedBox(height: 6),
       Text(p.theme, maxLines: 5, overflow: TextOverflow.ellipsis, style: const TextStyle(height: 1.4, fontSize: 15)), const SizedBox(height: 4), Text(status, style: muted.copyWith(color: r?.status == 'failed' ? context.colors.error : null)),
+      if (r?.status == 'completed' && r!.error.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(r.error, style: muted.copyWith(color: context.colors.error))),
       if (video != null) Padding(padding: const EdgeInsets.only(top: 10), child: InkWell(onTap: () => enlarge(context, video), child: Stack(alignment: Alignment.center, children: [Poster(video, width: 200), const Icon(Icons.play_circle_fill, size: 40, color: Colors.white)]))),
       Wrap(children: [
         if (r != null && r.status != 'running' && r.projectId.isNotEmpty) TextButton(onPressed: open, child: const Text('Abrir')),
         if (video != null) TextButton(onPressed: () => saveVideo(context, studio, video), child: const Text('Baixar')),
         if (r?.status == 'failed') TextButton(key: const Key('tentar'), onPressed: () => studio.rerun(p.id, r!.day), child: const Text('Tentar de novo')),
+        if (r == null && late) TextButton(key: const Key('criar_agora'), onPressed: () => studio.rerun(p.id, dayKey(day)), child: const Text('Criar agora')),
         if (r == null && !past || p.repeat != Repeat.none) TextButton(key: const Key('mudar_tema'), onPressed: onEdit, child: const Text('Mudar')),
         TextButton(key: const Key('apagar_tema'), onPressed: r?.status == 'running' ? null : () async {
           if (await confirm(context, title: 'Tirar do calendário?', text: p.repeat == Repeat.none ? 'Os vídeos já criados continuam em Meus vídeos.' : 'Este tema se repete. Ele sai de todos os dias; os vídeos já criados continuam em Meus vídeos.', action: 'Tirar', danger: true)) await studio.deletePlan(p.id);
@@ -204,9 +226,12 @@ class _NeedsState extends ConsumerState<_Needs> {
   @override
   Widget build(BuildContext context) {
     ref.watch(studioProvider);
-    final studio = ref.read(studioProvider.notifier), missing = [if (studio.active(ModelKind.video) == null) 'o modelo de vídeo', if (studio.active(ModelKind.text) == null) 'o modelo que escreve o roteiro'], muted = TextStyle(color: context.colors.onSurfaceVariant, height: 1.45, fontSize: 13.5);
+    ref.watch(settingsProvider);
+    final studio = ref.read(studioProvider.notifier), rest = studio.restUntil, missing = [if (studio.active(ModelKind.video) == null) 'o modelo de vídeo', if (studio.active(ModelKind.text) == null) 'o modelo que escreve o roteiro'], muted = TextStyle(color: context.colors.onSurfaceVariant, height: 1.45, fontSize: 13.5);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (missing.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 14), child: Panel(onTap: () => ref.read(sectionProvider.notifier).open(Section.models), child: Row(children: [Icon(Icons.warning_amber_rounded, color: context.colors.error), const SizedBox(width: 10), Expanded(child: Text('Falta baixar ${missing.join(' e ')} para o calendário funcionar.', style: const TextStyle(height: 1.4)))]))),
+      if (rest != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text('Você cancelou um vídeo. O calendário volta às ${'${rest.hour}'.padLeft(2, '0')}:${'${rest.minute}'.padLeft(2, '0')}.', style: muted)),
+      SwitchListTile(key: const Key('pausar_calendario'), contentPadding: EdgeInsets.zero, title: const Text('Calendário em pausa'), subtitle: const Text('Nada é criado sozinho até você desligar isto'), value: studio.paused, onChanged: studio.pauseCalendar),
       SwitchListTile(key: const Key('abrir_com_windows'), contentPadding: EdgeInsets.zero, title: const Text('Abrir junto com o Windows'), subtitle: const Text('Fica ao lado do relógio, pronto para criar'), value: _startup ?? false, onChanged: _startup == null ? null : (v) async {
         final now = await Native.startup(v);
         if (mounted) setState(() => _startup = now);
@@ -218,7 +243,10 @@ class _NeedsState extends ConsumerState<_Needs> {
 
 /// Formulário de um ou vários dias: um tema para cada, e os mesmos ajustes para todos.
 class PlanForm extends ConsumerStatefulWidget {
-  const PlanForm({super.key, required this.days, this.plan, required this.onDone});
+  const PlanForm({super.key, required this.days, this.plan, required this.onDone, required this.drafts});
+
+  /// Temas em rascunho, por dia. Sobrevivem a fechar o formulário.
+  final Map<String, String> drafts;
   final List<DateTime> days;
   final Plan? plan;
   final VoidCallback onDone;
@@ -238,7 +266,10 @@ class _PlanFormState extends ConsumerState<PlanForm> {
     return today && base <= now.hour * 60 + now.minute ? ((now.hour + 1) % 24) * 60 : base;
   }
 
-  TextEditingController _of(DateTime d) => _themes.putIfAbsent(dayKey(d), () => TextEditingController(text: widget.plan?.theme ?? ''));
+  TextEditingController _of(DateTime d) => _themes.putIfAbsent(dayKey(d), () => TextEditingController(text: widget.plan?.theme ?? widget.drafts[dayKey(d)] ?? ''));
+  void _typed(DateTime d) => setState(() {
+        if (widget.plan == null) widget.drafts[dayKey(d)] = _of(d).text;
+      });
 
   @override
   void dispose() {
@@ -259,7 +290,7 @@ class _PlanFormState extends ConsumerState<PlanForm> {
     if (list == null || !mounted) return;
     setState(() {
       for (final (i, d) in _fields.indexed) {
-        if (i < list.length) _of(d).text = list[i];
+        if (i < list.length) widget.drafts[dayKey(d)] = _of(d).text = list[i];
       }
     });
   }
@@ -270,6 +301,9 @@ class _PlanFormState extends ConsumerState<PlanForm> {
     await save.set('plan_minute', '$_minute');
     await save.set('plan_music', _options.music);
     await studio.savePlans(list);
+    for (final d in widget.days) {
+      widget.drafts.remove(dayKey(d));
+    }
     if (!mounted) return;
     context.toast(old != null ? 'Tema alterado.' : list.length == 1 ? 'Marcado para ${list.first.day.day}/${list.first.day.month} às ${list.first.time}.' : '${list.length} vídeos marcados no calendário.');
     widget.onDone();
@@ -284,8 +318,8 @@ class _PlanFormState extends ConsumerState<PlanForm> {
         SegmentedButton<bool>(showSelectedIcon: false, segments: const [ButtonSegment(value: false, label: Text('Só o tema')), ButtonSegment(value: true, label: Text('Prompt pronto'))], selected: {_ready}, onSelectionChanged: (v) => setState(() => _ready = v.first)), const SizedBox(height: 6),
         Text(_ready ? 'O texto vai direto para o vídeo.' : 'No dia, a IA escreve o roteiro a partir do tema e cria o vídeo.', style: muted), const SizedBox(height: 12),
         if (many) CheckboxListTile(key: const Key('mesmo_tema'), contentPadding: EdgeInsets.zero, dense: true, controlAffinity: ListTileControlAffinity.leading, title: const Text('O mesmo tema em todos os dias'), value: _same, onChanged: (v) => setState(() => _same = v!)),
-        for (final d in _fields) Padding(padding: const EdgeInsets.only(bottom: 10), child: TextField(key: Key('tema_dia_${dayKey(d)}'), controller: _of(d), minLines: many && !_same ? 1 : 3, maxLines: 6, inputFormatters: [LengthLimitingTextInputFormatter(3000)], onChanged: (_) => setState(() {}), decoration: InputDecoration(labelText: many && !_same ? '${_week[d.weekday % 7].substring(0, 3)}, ${d.day}/${d.month}' : null, hintText: many && !_same ? 'Tema' : 'Tema do vídeo, como: a vida das abelhas'))),
-        if (!_ready && widget.plan == null) Align(alignment: Alignment.centerLeft, child: TextButton.icon(key: const Key('sugerir'), icon: w.composing == 'temas' ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.auto_awesome_outlined, size: 18), label: Text(w.composing == 'temas' ? 'Pensando em temas...' : 'Sugerir temas'), onPressed: w.composing != null || w.busy ? null : _suggest)),
+        for (final d in _fields) Padding(padding: const EdgeInsets.only(bottom: 10), child: TextField(key: Key('tema_dia_${dayKey(d)}'), controller: _of(d), minLines: many && !_same ? 1 : 3, maxLines: 6, inputFormatters: [LengthLimitingTextInputFormatter(3000)], onChanged: (_) => _typed(d), decoration: InputDecoration(labelText: many && !_same ? '${_week[d.weekday % 7].substring(0, 3)}, ${d.day}/${d.month}' : null, hintText: many && !_same ? 'Tema' : 'Tema do vídeo, como: a vida das abelhas'))),
+        if (!_ready && widget.plan == null) Align(alignment: Alignment.centerLeft, child: TextButton.icon(key: const Key('sugerir'), icon: w.composing == 'temas' ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.auto_awesome_outlined, size: 18), label: Text(w.composing == 'temas' ? 'Pensando em temas...' : 'Sugerir temas'), onPressed: w.locked ? null : _suggest)),
         const SizedBox(height: 10), const Text('Quando', style: TextStyle(fontWeight: FontWeight.w600)), const SizedBox(height: 8),
         Wrap(spacing: 8, runSpacing: 8, children: [
           Choice<int>(key: const Key('hora'), label: 'Hora', value: _minute ~/ 60, options: {for (var h = 0; h < 24; h++) h: '${'$h'.padLeft(2, '0')} h'}, onChanged: (v) => setState(() => _minute = v * 60 + _minute % 60)),

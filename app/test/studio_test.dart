@@ -155,17 +155,18 @@ void main() {
       final calls = log('pedidos.txt').trim().split('\n');
       expect(calls.first, contains('-i ${s.paths.cache}/video/foto.png'));
       expect(calls.last, contains('fim_01.png'));
-      expect(log('montagem.txt'), allOf(contains('-start_number 5'), contains(music.path), contains('afade=t=out')));
+      expect(log('montagem.txt'), allOf(contains('-start_number 1 '), isNot(contains('-start_number 5')), contains('measured_I=-20.10'), contains(music.path), contains('afade=t=out')));
     });
     test('refazer uma cena aproveita as outras', () async {
       final (c, s) = await start();
       final old = await addVideo(c.read(bootProvider));
       final v = (await s.redoScene(old, 1, 'Neve na janela'))!;
       expect(log('pedidos.txt').trim().split('\n').length, 1);
-      expect(File(s.paths.scene(v.id, 0)).readAsStringSync(), 'original cena_01.mp4');
+      expect(File(s.paths.scene(v.id, 0)).readAsStringSync(), startsWith('original cena_01.mp4'));
+      expect((v.width, v.height), (832, 480), reason: 'a cena nova sai do tamanho das outras');
       expect(File(s.paths.scene(v.id, 1)).readAsStringSync(), isNot(contains('original')));
       expect((v.params.scenes[1].text, v.params.scenes[0].text), ('Neve na janela', 'Um café fumegante'));
-      expect(File(s.paths.video(old.id)).readAsStringSync(), 'original video.mp4');
+      expect(File(s.paths.video(old.id)).readAsStringSync(), startsWith('original video.mp4'));
     });
     test('trocar a trilha não cria imagens de novo', () async {
       final (c, s) = await start();
@@ -236,16 +237,29 @@ void main() {
       await s.tick();
       expect((await s.db.runs()).single.error, contains('roteiro'));
       fakeModel(c.read(bootProvider), 'gemma-e2b');
-      await s.db.deleteRun('p', dayKey(today));
-      await s.tick();
-      expect((await s.db.runs()).single.status, 'completed');
+      await s.rerun('p', dayKey(today));
+      while ((await s.db.runs()).single.status != 'completed') {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
     });
     test('interrompido no meio é criado de novo ao abrir', () async {
       final (c, s) = await start();
       await s.db.savePlans([p('x')]);
       await s.db.saveRun(Run(planId: 'p', day: dayKey(today), status: 'running'));
       await s.db.cleanUp();
-      expect(await s.db.runs(), isEmpty);
+      expect((await s.db.runs()).single.status, 'retry');
+      await s.tick();
+      final r = (await s.db.runs()).single;
+      expect((r.status, r.attempts), ('completed', 2));
+    });
+    test('depois de duas quedas, para de insistir', () async {
+      final (_, s) = await start();
+      await s.db.savePlans([p('x')]);
+      await s.db.saveRun(Run(planId: 'p', day: dayKey(today), status: 'running', attempts: 2));
+      await s.db.cleanUp();
+      expect((await s.db.runs()).single.error, contains('duas vezes'));
+      await s.tick();
+      expect(await s.db.videos(), isEmpty);
     });
     test('sugere temas', () async {
       final (c, s) = await start();

@@ -2,13 +2,16 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
+import '../services/log.dart';
 import '../services/native.dart';
 import 'models.dart';
 
+/// [kind]: memory, lost ou stuck quando o problema foi a placa de vídeo, para tentar outro caminho.
 class AiError implements Exception {
-  const AiError(this.message);
-  final String message;
+  const AiError(this.message, {this.kind = ''});
+  final String message, kind;
   @override
   String toString() => message;
 }
@@ -55,10 +58,24 @@ class Runner {
     if (_cancelled) throw const Cancelled();
   }
 
-  Future<List<String>> run(String exe, List<String> args, Directory work, {Map<String, String> env = const {}, bool gpu = false, void Function(String line)? onLine}) async {
+  Future<List<String>> run(String exe, List<String> args, Directory work, {Map<String, String> env = const {}, bool gpu = false, Duration? silence, void Function(String line)? onLine}) async {
     check();
     final tail = <String>[], p = _p = await _open(exe, args, work, env);
+    // Um motor travado fica mudo: passado o prazo, é encerrado em vez de prender o aplicativo a noite toda.
+    var stuck = false;
+    Timer? watch;
+    void alive() {
+      if (silence == null) return;
+      watch?.cancel();
+      watch = Timer(silence, () {
+        stuck = true;
+        p.kill(ProcessSignal.sigkill);
+      });
+    }
+
+    alive();
     void keep(String l) {
+      alive();
       if (l.trim().isEmpty) return;
       onLine?.call(l);
       tail.add(l.length > 400 ? l.substring(0, 400) : l);
@@ -70,13 +87,19 @@ class Runner {
       await Future.wait([for (final s in [p.stdout, p.stderr]) s.transform(const Utf8Decoder(allowMalformed: true)).transform(const LineSplitter()).forEach(keep)]);
       final code = await p.exitCode;
       check();
+      if (stuck) {
+        Log.add('O motor ficou ${silence!.inMinutes} min sem responder e foi encerrado.');
+        throw AiError(gpu ? 'A placa de vídeo parou de responder. Atualize o driver dela ou escolha o processador em Configurações.' : 'O motor parou de responder. Tente de novo.', kind: 'stuck');
+      }
       if (code != 0) {
-        final e = explainExit(code, tail, gpu: gpu);
-        lastLog = '$e\n\n${tail.join('\n')}';
-        throw AiError(e);
+        final e = explainExit(code, tail, gpu: gpu), text = tail.join('\n');
+        lastLog = '$e\n\n${Log.engineLines(tail)}';
+        Log.add('${exe.split(Platform.pathSeparator).last}, código $code: $lastLog');
+        throw AiError(e, kind: !gpu ? '' : RegExp('device ?lost', caseSensitive: false).hasMatch(text) ? 'lost' : e.contains('memória') ? 'memory' : '');
       }
       return tail;
     } finally {
+      watch?.cancel();
       _p = null;
     }
   }
@@ -137,7 +160,7 @@ class VideoEngine {
   /// Cria os quadros de uma cena em [out], numerados, e devolve a lista em ordem.
   /// [quick]: decodificador pequeno. [probe]: uma etapa só, para comparar a placa com o processador sem que as diferenças cresçam.
   Future<List<File>> frames({required Device device, required Directory models, required Directory work, required Directory out, required AiModel model, required String prompt, required int width, required int height, required int count, required int seed,
-      bool quick = false, bool fast = false, bool probe = false, File? first, File? preview, required void Function(Progress) onProgress}) async {
+      bool quick = false, bool fast = false, bool probe = false, Duration silence = const Duration(minutes: 20), File? first, File? preview, required void Function(Progress) onProgress}) async {
     String m(ModelFile f) => '${models.path}${Platform.pathSeparator}${f.name}';
     final text = File('${work.path}${Platform.pathSeparator}cena.txt')..writeAsStringSync(prompt), gpu = device.gpu, steps = probe ? 1 : model.steps;
     final args = ['-M', 'vid_gen', '--diffusion-model', m(model.main), '--t5xxl', m(textReader), if (quick) ...['--taesd', m(quickDecoder)] else ...['--vae', m(fineDecoder), '--vae-tiling', '--vae-tile-size', '256x256'],
@@ -150,7 +173,7 @@ class VideoEngine {
     out.createSync(recursive: true);
     final reader = SceneReader(steps, decodeShare: quick ? 0.12 : 0.35);
     onProgress(const Progress(0.01, 'Lendo a descrição'));
-    await runner.run(_exe(device, 'video', 'sd-cli'), args, work, env: gpu != null && !fast ? safeGpu : const {}, gpu: gpu != null, onLine: (l) {
+    await runner.run(_exe(device, 'video', 'sd-cli'), args, work, env: gpu != null && !fast ? safeGpu : const {}, gpu: gpu != null, silence: gpu == null ? const Duration(hours: 3) : silence, onLine: (l) {
       final now = reader.read(l);
       if (now != null) onProgress(now);
     });
@@ -173,28 +196,54 @@ class Montage {
     'mpeg4': ['-c:v', 'mpeg4', '-q:v', '2'],
   };
 
-  Future<List<String>> _ff(Device d, List<String> args, Directory work) => runner.run(_exe(d, 'video', 'ffmpeg'), ['-hide_banner', '-nostdin', '-y', ...args], work);
+  Future<List<String>> _ff(Device d, List<String> args, Directory work) => runner.run(_exe(d, 'video', 'ffmpeg'), ['-hide_banner', '-nostdin', '-nostats', '-y', ...args], work);
 
-  /// Junta os quadros em uma cena sem som, sem os do começo, que servem para a imagem se acomodar.
-  Future<void> scene(Device d, Directory frames, File to, Directory work) async {
+  /// Junta [count] quadros em uma cena sem som, a partir de [start]: os anteriores só servem para a imagem se acomodar.
+  /// Sai em [size], na proporção exata do formato: sobra da borda é cortada e a imagem é ampliada.
+  Future<void> scene(Device d, Directory frames, File to, Directory work, {required int start, required int count, required (int, int) from, required (int, int) size}) async {
+    final (w, h) = size, (iw, ih) = from, cw = min(iw, ih * w ~/ h) ~/ 2 * 2, ch = min(ih, iw * h ~/ w) ~/ 2 * 2;
     for (final c in _codec != null ? [_codec!] : _h264.keys) {
       try {
-        await _ff(d, ['-framerate', '$fps', '-start_number', '$warmUp', '-i', '${frames.path}${Platform.pathSeparator}q_%04d.png', ..._h264[c]!, '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
-            '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-g', '24', '-bf', '0', '-video_track_timescale', '12288', to.path], work);
+        await _ff(d, ['-framerate', '$fps', '-start_number', '$start', '-i', '${frames.path}${Platform.pathSeparator}q_%04d.png', '-frames:v', '$count', ..._h264[c]!, '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
+            '-vf', '${size == from ? '' : 'crop=$cw:$ch,scale=$w:$h:flags=lanczos,'}scale=out_color_matrix=bt709:out_range=tv', '-g', '24', '-bf', '0', '-video_track_timescale', '12288', to.path], work);
         _codec = c;
         return;
-      } on AiError {
-        if (_codec != null || c == _h264.keys.last) throw const AiError('Não consegui montar o vídeo. Verifique o espaço livre no disco.');
+      } on AiError catch (e) {
+        if (_codec != null || c == _h264.keys.last) throw AiError(e.message.contains('memória') ? e.message : 'Não consegui montar o vídeo. Verifique o espaço livre no disco.');
       }
     }
   }
 
-  /// Junta as cenas e põe a trilha: ela repete se for curta e some aos poucos no fim.
+  /// Junta as cenas e põe a trilha: ela repete se for curta, entra no volume das plataformas e some aos poucos no fim.
   Future<void> join(Device d, List<File> scenes, File to, Directory work, {required double seconds, String music = ''}) async {
     final list = File('${work.path}${Platform.pathSeparator}cenas.txt')..writeAsStringSync([for (final s in scenes) "file '${s.path.replaceAll(r'\', '/').replaceAll("'", r"'\''")}'"].join('\n'));
-    final fade = (seconds * 0.2).clamp(0.3, 2.0);
-    await _ff(d, ['-f', 'concat', '-safe', '0', '-i', list.path, if (music.isNotEmpty) ...['-stream_loop', '-1', '-i', music, '-map', '0:v', '-map', '1:a', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-af', 'afade=t=out:st=${(seconds - fade).toStringAsFixed(2)}:d=${fade.toStringAsFixed(2)}', '-t', seconds.toStringAsFixed(3)],
+    final fade = (seconds * 0.2).clamp(0.3, 2.0), time = seconds.toStringAsFixed(3);
+    var level = '';
+    if (music.isNotEmpty) {
+      // Primeiro mede a trilha, depois corrige: músicas baixas ou estouradas saem todas em -14 LUFS.
+      final out = await _ff(d, ['-stream_loop', '-1', '-i', music, '-t', time, '-map', '0:a:0', '-af', '$_norm:print_format=json', '-f', 'null', '-'], work);
+      level = loudnessFilter(out);
+    }
+    await _ff(d, ['-f', 'concat', '-safe', '0', '-i', list.path, if (music.isNotEmpty) ...['-stream_loop', '-1', '-i', music, '-map', '0:v', '-map', '1:a:0', '-c:a', 'aac', '-b:a', '256k', '-ar', '48000', '-ac', '2', '-af', '${level}afade=t=in:d=0.05,afade=t=out:st=${(seconds - fade).toStringAsFixed(2)}:d=${fade.toStringAsFixed(2)}', '-t', time],
         '-c:v', 'copy', '-movflags', '+faststart', to.path], work);
+  }
+
+  static const _norm = 'loudnorm=I=-14:TP=-1.5:LRA=11';
+
+  /// Monta a correção de volume com o que o FFmpeg mediu. Vazio se a trilha é muda ou a medida não veio.
+  static String loudnessFilter(List<String> lines) {
+    String? read(String key) => RegExp('"$key"\\s*:\\s*"(-?[\\d.]+)"').firstMatch(lines.join('\n'))?.group(1);
+    final i = read('input_i'), tp = read('input_tp'), lra = read('input_lra'), th = read('input_thresh'), off = read('target_offset');
+    if (i == null || tp == null || lra == null || th == null || off == null || double.parse(i) < -60) return '';
+    return '$_norm:measured_I=$i:measured_TP=$tp:measured_LRA=$lra:measured_thresh=$th:offset=$off:linear=true,';
+  }
+
+  /// Olha um vídeo pronto: quantos quadros tem, de que tamanho e se a cor pisca.
+  Future<Look> look(Device d, File video, Directory work) async {
+    final raw = File('${work.path}${Platform.pathSeparator}olhar.raw');
+    final lines = await _ff(d, ['-i', video.path, '-map', '0:v:0', '-vf', 'scale=32:32', '-f', 'rawvideo', '-pix_fmt', 'rgb24', raw.path], work);
+    final size = RegExp(r'Video:.*?\b(\d{2,5})x(\d{2,5})\b').firstMatch(lines.join('\n'));
+    return Look.read(raw.readAsBytesSync(), width: int.parse(size?.group(1) ?? '0'), height: int.parse(size?.group(2) ?? '0'), sound: lines.any((l) => l.contains('Audio:')));
   }
 
   /// Uma imagem do vídeo, para a capa.
@@ -203,19 +252,73 @@ class Montage {
   /// Recorta a foto para o tamanho do vídeo, sem deformar.
   Future<void> fitImage(Device d, String from, File to, int w, int h, Directory work) => _ff(d, ['-i', from, '-frames:v', '1', '-vf', 'scale=$w:$h:force_original_aspect_ratio=increase,crop=$w:$h', to.path], work);
 
-  /// Quadro pequeno em tons de cinza, para comparar a placa com o processador.
-  Future<List<int>> gray(Device d, File image, Directory work) async {
-    final out = File('${work.path}${Platform.pathSeparator}cinza.raw');
-    await _ff(d, ['-i', image.path, '-vf', 'scale=64:64', '-f', 'rawvideo', '-pix_fmt', 'gray', out.path], work);
+  /// Todos os quadros de uma pasta, pequenos e em cores, para comparar a placa com o processador.
+  Future<Uint8List> colors(Device d, Directory frames, Directory work) async {
+    final out = File('${work.path}${Platform.pathSeparator}cores.raw');
+    await _ff(d, ['-framerate', '$fps', '-i', '${frames.path}${Platform.pathSeparator}q_%04d.png', '-vf', 'scale=64:64', '-f', 'rawvideo', '-pix_fmt', 'rgb24', out.path], work);
     return out.readAsBytesSync();
   }
+}
+
+/// O que dá para ver em um vídeo só com contas nos quadros.
+class Look {
+  const Look({required this.frames, required this.flicker, required this.dark, required this.still, this.width = 0, this.height = 0, this.sound = false});
+  final int frames, width, height;
+
+  /// Quanto a cor média salta de um quadro para o outro. Nas amostras boas fica abaixo de 4; no vídeo com defeito, passou de 50.
+  final double flicker;
+
+  /// Parte dos quadros que é preta, e se a imagem não se mexe.
+  final double dark;
+  final bool still, sound;
+
+  bool get flickers => flicker > 12;
+  bool get black => dark > 0.3;
+
+  /// O problema em palavras; nulo se a cena parece certa.
+  String? get trouble => flickers ? 'as cores piscam' : black ? 'parte da imagem ficou preta' : still ? 'a imagem ficou parada' : null;
+
+  static Look read(List<int> raw, {int width = 0, int height = 0, bool sound = false}) {
+    const size = 32 * 32 * 3;
+    final n = raw.length ~/ size, mean = [for (var f = 0; f < n; f++) [0.0, 0.0, 0.0]];
+    var moved = 0.0;
+    for (var f = 0; f < n; f++) {
+      for (var i = 0; i < size; i++) {
+        mean[f][i % 3] += raw[f * size + i] / 1024;
+        if (f > 0) moved += (raw[f * size + i] - raw[(f - 1) * size + i]).abs();
+      }
+    }
+    var jump = 0.0;
+    for (var f = 2; f < n; f++) {
+      for (var c = 0; c < 3; c++) {
+        jump += (mean[f][c] - 2 * mean[f - 1][c] + mean[f - 2][c]).abs();
+      }
+    }
+    return Look(frames: n, flicker: n < 3 ? 0 : jump / 3 / (n - 2), dark: n == 0 ? 1 : mean.where((m) => m[0] + m[1] + m[2] < 12).length / n, still: n > 12 && moved / size / (n - 1) < 0.02, width: width, height: height, sound: sound);
+  }
+}
+
+/// As duas sequências mostram a mesma coisa, com as mesmas cores? Quadros de 64 x 64 em RGB.
+bool samePictures(List<int> a, List<int> b) {
+  const size = 64 * 64 * 3;
+  final n = min(a.length, b.length) ~/ size;
+  if (n == 0 || a.length != b.length) return false;
+  for (var f = 0; f < n; f++) {
+    final x = a.sublist(f * size, (f + 1) * size), y = b.sublist(f * size, (f + 1) * size);
+    var off = 0.0;
+    for (var i = 0; i < size; i++) {
+      off += (x[i] - y[i]).abs();
+    }
+    if (off / size > 14 || similarity(x, y) < 0.9) return false;
+  }
+  return true;
 }
 
 /// Quanto duas imagens são parecidas: 1 é idêntica, perto de 0 não tem relação.
 double similarity(List<int> x, List<int> y) {
   final n = min(x.length, y.length);
   if (n < 100) return 0;
-  double mean(List<int> v) => v.take(n).fold(0, (a, b) => a + b) / n;
+  double mean(List<int> v) => v.take(n).fold(0.0, (a, b) => a + b) / n;
   final mx = mean(x), my = mean(y);
   var xy = 0.0, xx = 0.0, yy = 0.0;
   for (var i = 0; i < n; i++) {
@@ -292,7 +395,8 @@ class TextEngine {
     final code = exit ?? -9;
     await stop();
     if (_cancelled) throw const Cancelled();
-    lastLog = tail.join('\n');
+    lastLog = Log.engineLines(tail);
+    Log.add('Roteirista, código $code: $lastLog');
     throw AiError(explainExit(code, tail, gpu: d.gpu != null));
   }
 

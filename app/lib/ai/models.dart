@@ -4,8 +4,21 @@ class ModelFile {
   final String path, repo, sha256;
   final int size;
   String get name => path.split('/').last;
-  String get url => 'https://huggingface.co/$repo/resolve/main/$path';
+
+  /// Sempre a mesma versão do arquivo: se o autor publicar outra, quem vai instalar não é afetado.
+  String get url => 'https://huggingface.co/$repo/resolve/${_versions[repo] ?? 'main'}/$path';
 }
+
+const _versions = {
+  'Green-Sky/FastWan2.2-TI2V-5B-FullAttn-GGUF': '3e8fe5537b1200654868aa24ea8d0f4012fb3a1e',
+  'Kijai/WanVideo_comfy': '8260d429d19fd7a72304cad059160b95d843913f',
+  'QuantStack/Wan2.2-TI2V-5B-GGUF': '57437632ddd08bdcbd1508c866aa22e126ed51d2',
+  'city96/umt5-xxl-encoder-gguf': 'b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7',
+  'unsloth/Qwen3.5-2B-GGUF': 'f6d5376be1edb4d416d56da11e5397a961aca8ae',
+  'unsloth/gemma-4-E2B-it-GGUF': '0314792d7f1f7e229411f620751375812bb9faf2',
+  'unsloth/gemma-4-E4B-it-GGUF': 'bfc15c382204943c3a8fff0c750b94ae2364d7a3',
+  'unsloth/gemma-4-12b-it-GGUF': 'fc034cfff751157913579611efad8462ac1be606',
+};
 
 enum ModelKind { video, text }
 
@@ -64,14 +77,19 @@ AiModel? modelById(String? id) => aiModels.where((m) => m.id == id).firstOrNull;
 
 enum Fit { good, tight, no }
 
-final _integrated = RegExp(r'(intel(?!.*\barc\b)|radeon(\(tm\))? (vega|graphics|\d{3}m)|microsoft basic)', caseSensitive: false);
+/// Vídeo embutido no processador. Arc A770 e B580 são placas; "Arc Graphics" e "Arc 140V" vêm no processador.
+bool _integrated(String name) {
+  final n = name.toLowerCase().replaceAll(RegExp(r'\((tm|r)\)'), '').trim();
+  if (n.contains('intel')) return !RegExp(r'\barc (pro )?[ab]\d{2,3}\b').hasMatch(n);
+  return n.contains('microsoft basic') || RegExp(r'radeon.*\bgraphics$|radeon \d{3}m\b').hasMatch(n);
+}
 
 /// Placa que o Windows informa, mesmo quando o driver não serve para o motor.
 class Adapter {
   const Adapter(this.name, this.vramMb, this.driver);
   final String name, driver;
   final int vramMb;
-  bool get integrated => _integrated.hasMatch(name);
+  bool get integrated => _integrated(name);
 }
 
 /// Placa de vídeo que o motor consegue usar.
@@ -84,7 +102,7 @@ class Gpu {
   bool get software => RegExp('llvmpipe|lavapipe|swiftshader|basic render', caseSensitive: false).hasMatch(name);
 
   /// Vídeo embutido no processador, que divide a memória com ele.
-  bool get integrated => _integrated.hasMatch(name);
+  bool get integrated => _integrated(name);
 
   Map<String, dynamic> toJson() => {'id': id, 'name': name, 'vram': vramMb};
   factory Gpu.fromJson(Map<String, dynamic> j) => Gpu(j['id'] as String, j['name'] as String, j['vram'] as int);
@@ -155,6 +173,14 @@ enum Grade {
   final String label;
   final int _long, _short, _square;
   (int, int) size(Shape s) => switch (s) { Shape.wide => (_long, _short), Shape.tall => (_short, _long), Shape.square => (_square, _square) };
+
+  /// Tamanho do arquivo entregue, na proporção exata do formato. Acima do rascunho, a imagem é ampliada.
+  (int, int) output(Shape s) {
+    final side = switch (this) { Grade.draft => 0, Grade.standard => 720, Grade.high => 1080 };
+    if (side == 0) return size(s);
+    return switch (s) { Shape.wide => (side * 16 ~/ 9, side), Shape.tall => (side, side * 16 ~/ 9), Shape.square => (side, side) };
+  }
+
   static Grade? of(String? s) => values.where((x) => x.name == s).firstOrNull;
 }
 

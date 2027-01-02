@@ -7,8 +7,11 @@ const maxScenes = 12;
 
 /// O que dá para entender do pedido por regras simples, sem nenhum modelo.
 class Request {
-  const Request({this.scenes, this.style, this.shape, this.seconds, this.approved = false, this.onlySettings = false});
+  const Request({this.scenes, this.style, this.shape, this.seconds, this.approved = false, this.onlySettings = false, this.totalS});
   final int? scenes, seconds;
+
+  /// Duração pedida para o vídeo inteiro.
+  final int? totalS;
   final String? style;
   final Shape? shape;
 
@@ -20,8 +23,13 @@ class Request {
   Map<String, dynamic> get fields => {if (style != null) 'style': style, if (shape != null) 'shape': shape!.name, if (seconds != null) 'seconds': seconds};
 }
 
-const _approve = ['sim', 'ok', 'okay', 'pode', 'pode gerar', 'gera', 'gerar', 'gere', 'gera ai', 'gerar video', 'pronto', 'perfeito', 'bora', 'manda', 'manda ver', 'isso', 'isso ai', 'ficou bom', 'ficou otimo', 'gostei', 'amei', 'aprovado', 'pode fazer', 'pode criar', 'cria', 'criar', 'ta bom', 'esta bom', 'ta otimo'];
+const _approve = ['sim', 'ok', 'okay', 'pode', 'gera', 'gerar', 'gere', 'pronto', 'perfeito', 'perfeita', 'bora', 'manda', 'isso', 'ficou', 'gostei', 'adorei', 'amei', 'aprovado', 'cria', 'criar', 'crie', 'faz', 'faca', 'ta bom', 'esta bom', 'ta otimo', 'esta otimo', 'muito bom', 'beleza', 'certo', 'show', 'maravilha', 'vai', 'fechado', 'combinado', 'lindo', 'legal'];
+
+/// Uma aprovação só tem estas palavras. Qualquer outra ("não", "mas", "mais", "sem") quer dizer que há algo a mudar.
+final _approveWords = {...'a o as os e essa esse esta isso ai agora ja entao por favor pfv pra para mim gente video filme roteiro mesmo assim tudo muito demais logo sim ok okay pode gerar gera gere fazer faz faca criar cria crie mandar manda ver bora vamos la ficou ta bom boa otimo otima perfeito perfeita lindo linda show top legal gostei adorei amei aprovado aprovada pronto certo beleza maravilha vai fechado combinado obrigado obrigada valeu'.split(' ')};
 const _numbers = {'uma': 1, 'um': 1, 'duas': 2, 'dois': 2, 'tres': 3, 'quatro': 4, 'cinco': 5, 'seis': 6, 'sete': 7, 'oito': 8, 'nove': 9, 'dez': 10};
+
+int scenesFor(int seconds, int each) => (seconds / each).ceil().clamp(1, maxScenes);
 
 Request understand(String text, {bool hasDraft = false, int sceneSeconds = 5}) {
   final plain = fold(text).replaceAll(RegExp(r'[^a-z0-9: ]+'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim(), t = ' $plain ', words = plain.split(' ').length;
@@ -31,11 +39,12 @@ Request understand(String text, {bool hasDraft = false, int sceneSeconds = 5}) {
   final count = RegExp(r' (\d{1,2}|uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez) cenas? ').firstMatch(t)?.group(1);
   var scenes = count == null ? null : int.tryParse(count) ?? _numbers[count];
   final long = RegExp(r' (\d{1,3}) ?(s|seg|segundos?|min|minutos?) ').firstMatch(t);
-  if (scenes == null && long != null) scenes = (int.parse(long.group(1)!) * (long.group(2)!.startsWith('m') ? 60 : 1) / sceneSeconds).ceil();
+  final total = long == null ? null : int.parse(long.group(1)!) * (long.group(2)!.startsWith('m') ? 60 : 1);
+  if (scenes == null && total != null) scenes = scenesFor(total, sceneSeconds);
   final touches = has(['cena', 'cenas', 'historia', 'personagem', 'tira', 'tire', 'inclui', 'inclua', 'coloca', 'coloque', 'troca', 'troque', 'muda', 'mude', 'mostra', 'mostre', 'sobre', 'final', 'comeco']) && !has(['muda para', 'mude para', 'troca para', 'troque para', 'muda o estilo', 'muda o formato']);
   final some = style != null || shape != null;
-  return Request(scenes: scenes?.clamp(1, maxScenes), style: style, shape: shape,
-      approved: hasDraft && words <= 5 && !touches && !some && scenes == null && _approve.any((a) => plain == a || plain.startsWith('$a ')), onlySettings: hasDraft && words <= 10 && !touches && some && scenes == null);
+  return Request(scenes: scenes?.clamp(1, maxScenes), style: style, shape: shape, totalS: total,
+      approved: hasDraft && words <= 7 && !some && scenes == null && plain.split(' ').every(_approveWords.contains) && _approve.any((a) => plain == a || plain.startsWith('$a ')), onlySettings: hasDraft && words <= 10 && !touches && some && scenes == null);
 }
 
 final _mark = RegExp(r'^[\W_]*(?:cena|scene)\s*(\d{1,2})[\W_]*?(?:[:.\-–—)]|$)[*\s]*', caseSensitive: false);
@@ -133,9 +142,10 @@ Draft? parsePlan(String text, Draft base) {
 }
 
 /// Passa uma cena para o inglês, com os detalhes que o modelo de vídeo precisa.
-List<Map<String, String>> translateMessages(String scene, String style, {String story = ''}) => [
-      {'role': 'system', 'content': 'You turn scene descriptions written in Brazilian Portuguese into prompts for a video model. Answer with one English paragraph of 50 to 80 words and nothing else. Keep every detail given, and add appearance, place, one simple action, camera movement and light. Visual style: $style. Never add on-screen text or dialogue.'},
-      {'role': 'user', 'content': story.isEmpty ? scene : 'Whole video, for context only:\n$story\n\nWrite the prompt only for this scene:\n$scene'},
+/// [before]: cenas já traduzidas, para um personagem que volta manter a mesma aparência.
+List<Map<String, String>> translateMessages(String scene, String style, {String story = '', List<String> before = const []}) => [
+      {'role': 'system', 'content': 'You turn scene descriptions written in Brazilian Portuguese into prompts for a video model. Answer with one English paragraph of 50 to 80 words and nothing else. Keep every detail given, and add appearance, place, one simple action, camera movement and light. Visual style: $style. Never add on-screen text or dialogue.${before.isEmpty ? '' : ' If a character, object or place already appears in the earlier prompts, repeat its description word for word: age, hair, clothes, colors.'}'},
+      {'role': 'user', 'content': '${before.isEmpty ? '' : 'Earlier prompts:\n${before.join('\n')}\n\n'}${story.isEmpty ? scene : 'Whole video, for context only:\n$story\n\nWrite the prompt only for this scene:\n$scene'}'},
     ];
 
 List<Map<String, String>> themesMessages(String subject, int count) => [
@@ -154,4 +164,8 @@ String enginePrompt(Scene s, String style) {
 }
 
 /// Pedidos com nudez ou sexo. O aplicativo não cria esse tipo de vídeo.
-bool refuses(String text) => RegExp(r'\b((?<!olho )nu|nuas?|pelad[ao]s?|nudez|sexo|sexual|porno\w*|erotic[ao]s?|nude (wom[ae]n|m[ae]n|girls?|body|person)|naked|nsfw|hentai|striptease)\b').hasMatch(fold(text));
+bool refuses(String text) {
+  // "Sexo masculino" descreve um bebê, e "pelada" também é jogo de futebol.
+  final t = fold(text).replaceAll(RegExp(r'\bsexos? (masculino|feminino|do bebe|dos bebes|oposto)\b'), ''), game = RegExp(r'\b(futebol|bola|jog\w+|time|campo|campinho|gol|craque|varzea|quadra)\b').hasMatch(t);
+  return RegExp(r'\b((?<!olho )nu|nuas?|nudez|sexo|sexual|porno\w*|erotic[ao]s?|nude (wom[ae]n|m[ae]n|girls?|body|person)|naked|nsfw|hentai|striptease)\b').hasMatch(t) || !game && RegExp(r'\bpelad[ao]s?\b').hasMatch(t);
+}

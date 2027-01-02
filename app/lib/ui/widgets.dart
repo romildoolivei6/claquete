@@ -171,7 +171,7 @@ class Choice<T> extends StatelessWidget {
               Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [Text(o.value), if (details[o.key] != null) Text(details[o.key]!, style: TextStyle(fontSize: 13, color: context.colors.onSurfaceVariant))])),
               if (o.key == value) Icon(Icons.check, size: 18, color: context.colors.primary),
             ]))],
-        child: Container(padding: const EdgeInsets.fromLTRB(12, 8, 6, 8), decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), border: Border.all(color: context.colors.outlineVariant)), child: Row(mainAxisSize: MainAxisSize.min, children: [
+        child: Container(padding: const EdgeInsets.fromLTRB(12, 8, 6, 8), decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), border: Border.all(color: context.colors.outline)), child: Row(mainAxisSize: MainAxisSize.min, children: [
           Text('$label: ', style: TextStyle(color: context.colors.onSurfaceVariant, fontSize: 14)),
           Flexible(child: Text(options[value] ?? '$value', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14))), Icon(Icons.arrow_drop_down, size: 20, color: context.colors.onSurfaceVariant),
         ])),
@@ -185,7 +185,7 @@ class FileChoice extends StatelessWidget {
   final String empty, path;
   final VoidCallback onPick, onClear;
   @override
-  Widget build(BuildContext context) => InkWell(borderRadius: BorderRadius.circular(8), onTap: onPick, child: Container(padding: EdgeInsets.fromLTRB(10, 8, path.isEmpty ? 12 : 4, 8), decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), border: Border.all(color: context.colors.outlineVariant)), child: Row(mainAxisSize: MainAxisSize.min, children: [
+  Widget build(BuildContext context) => InkWell(borderRadius: BorderRadius.circular(8), onTap: onPick, child: Container(padding: EdgeInsets.fromLTRB(10, 8, path.isEmpty ? 12 : 4, 8), decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), border: Border.all(color: context.colors.outline)), child: Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(icon, size: 18, color: path.isEmpty ? context.colors.onSurfaceVariant : context.colors.primary), const SizedBox(width: 8),
         ConstrainedBox(constraints: const BoxConstraints(maxWidth: 190), child: Text(path.isEmpty ? empty : path.split(RegExp(r'[\\/]')).last, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: path.isEmpty ? FontWeight.w500 : FontWeight.w600))),
         if (path.isNotEmpty) IconButton(tooltip: 'Tirar', iconSize: 16, constraints: const BoxConstraints.tightFor(width: 26, height: 22), padding: EdgeInsets.zero, icon: const Icon(Icons.close), onPressed: onClear),

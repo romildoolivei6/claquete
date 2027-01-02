@@ -82,6 +82,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         native_->Hide(true);
         return 0;
       }
+      if (native_ && !native_->MayClose()) return 0;
       break;
     case NativeChannel::kTrayMessage:
       if (native_) native_->TrayMessage(LOWORD(lparam));

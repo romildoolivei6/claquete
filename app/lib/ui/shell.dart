@@ -44,9 +44,9 @@ class _ShellState extends ConsumerState<Shell> {
       ref.read(sectionProvider.notifier).open(to);
     } else if (k == LogicalKeyboardKey.keyN) {
       _new();
-    } else if (k == LogicalKeyboardKey.enter) {
+    } else if (k == LogicalKeyboardKey.enter && ref.read(sectionProvider) == Section.chat) {
       final id = ref.read(openProjectProvider), studio = ref.read(studioProvider.notifier), w = ref.read(studioProvider);
-      if (id == null || w.busy || w.composing != null) return false;
+      if (id == null || w.locked) return false;
       studio.db.project(id).then((p) => p != null && p.draft.ready ? studio.generate(id, p.draft) : null);
     } else {
       return false;
@@ -105,7 +105,7 @@ class _Sidebar extends ConsumerWidget {
               });
             })),
       if (w.downloading || w.busy) Padding(padding: const EdgeInsets.fromLTRB(20, 10, 16, 4), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(w.testing != null ? 'Conferindo: ${w.testing}' : w.generating != null ? (w.scenes > 1 ? 'Cena ${w.scene < 1 ? 1 : w.scene} de ${w.scenes}' : w.progress.label) : 'Baixando modelos', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), const SizedBox(height: 6),
+        Text(w.testing != null ? 'Conferindo: ${w.testing}' : w.moving ? 'Movendo os modelos' : w.generating != null ? (w.scenes > 1 ? 'Cena ${w.scene < 1 ? 1 : w.scene} de ${w.scenes}' : w.progress.label) : 'Baixando modelos', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)), const SizedBox(height: 6),
         LinearProgressIndicator(value: !w.busy || w.progress.fraction == 0 ? null : w.progress.fraction, minHeight: 4, borderRadius: BorderRadius.circular(3)),
       ])),
       Padding(padding: const EdgeInsets.fromLTRB(20, 8, 16, 14), child: Row(children: [

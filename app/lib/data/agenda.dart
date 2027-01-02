@@ -47,12 +47,15 @@ class Plan {
   Map<String, Object?> toRow() => {'id': id, 'theme': theme, 'day': dayKey(day), 'minute': minute, 'repeat': repeat.name, 'ready': ready ? 1 : 0, 'scenes': scenes, 'options': jsonEncode(options.toJson()), 'created_at': createdAt};
 }
 
-/// O que aconteceu com um tema em um dia. [status]: running, completed, failed ou skipped.
+/// O que aconteceu com um tema em um dia. [status]: running, retry (vai tentar de novo), completed, failed ou skipped.
 class Run {
-  const Run({required this.planId, required this.day, required this.status, this.projectId = '', this.videoId = '', this.error = ''});
+  const Run({required this.planId, required this.day, required this.status, this.projectId = '', this.videoId = '', this.error = '', this.attempts = 1});
   final String planId, day, status, projectId, videoId, error;
-  factory Run.fromRow(Map<String, Object?> r) => Run(planId: r['plan_id'] as String, day: r['day'] as String, status: r['status'] as String, projectId: r['project_id'] as String, videoId: r['video_id'] as String, error: r['error'] as String);
-  Map<String, Object?> toRow() => {'plan_id': planId, 'day': day, 'status': status, 'project_id': projectId, 'video_id': videoId, 'error': error};
+
+  /// Quantas vezes já começou. Depois de duas quedas, espera a pessoa.
+  final int attempts;
+  factory Run.fromRow(Map<String, Object?> r) => Run(planId: r['plan_id'] as String, day: r['day'] as String, status: r['status'] as String, projectId: r['project_id'] as String, videoId: r['video_id'] as String, error: r['error'] as String, attempts: r['attempts'] as int? ?? 1);
+  Map<String, Object?> toRow() => {'attempts': attempts, 'plan_id': planId, 'day': day, 'status': status, 'project_id': projectId, 'video_id': videoId, 'error': error};
 }
 
 int dayNumber(DateTime d) => DateTime.utc(d.year, d.month, d.day).millisecondsSinceEpoch ~/ 86400000;
@@ -68,6 +71,12 @@ List<DateTime> monthGrid(int year, int month) {
 /// Vídeos que já deviam ter sido criados. De um tema que repete, só o dia mais recente: voltar de férias não cria dezenas de vídeos.
 List<(Plan, DateTime)> due(List<Plan> plans, List<Run> runs, DateTime now) {
   final done = {for (final r in runs) '${r.planId} ${r.day}'}, out = <(Plan, DateTime)>[];
+  // Dias que a pessoa mandou tentar de novo, ou que uma queda interrompeu: valem mesmo que não sejam os mais recentes.
+  for (final r in runs.where((r) => r.status == 'retry')) {
+    for (final p in plans.where((p) => p.id == r.planId)) {
+      out.add((p, parseDay(r.day)));
+    }
+  }
   for (final p in plans) {
     for (var back = 0; back <= (p.repeat == Repeat.none ? 366 : 31); back++) {
       final d = DateTime(now.year, now.month, now.day - back);

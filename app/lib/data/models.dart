@@ -16,8 +16,11 @@ class Scene {
 
 /// Um vídeo pronto para gerar.
 class Draft {
-  const Draft({this.title = '', this.scenes = const [], this.style = 'Cinema', this.shape = Shape.wide, this.grade, this.seconds = 5, this.linked = false, this.image = '', this.music = '', this.seed, this.redo});
+  const Draft({this.title = '', this.scenes = const [], this.style = 'Cinema', this.shape = Shape.wide, this.grade, this.seconds = 5, this.linked = false, this.image = '', this.music = '', this.seed, this.redo, this.notes = const []});
   final String title, style;
+
+  /// Avisos da conferência do vídeo pronto, como "Cena 2: as cores piscam".
+  final List<String> notes;
   final List<Scene> scenes;
   final Shape shape;
 
@@ -34,16 +37,26 @@ class Draft {
   final String image, music;
   final int? seed;
 
-  /// Refazer partes de um vídeo pronto: {video: id, scene: número}. Cena -1: só a trilha muda.
+  /// Aproveita cenas de outra criação: {video: id, map: {cena nova: cena de lá}}. As que não estão no mapa são criadas.
+  /// A versão 1.0 guardava {video: id, scene: a única a criar, ou -1}.
   final Map<String, dynamic>? redo;
+
+  /// Cenas que já existem em outra pasta: número aqui e número lá.
+  Map<int, int> get kept {
+    final r = redo;
+    if (r == null) return const {};
+    if (r['map'] case final Map m) return {for (final e in m.entries) int.parse('${e.key}'): (e.value as num).toInt()};
+    final only = _i(r['scene']);
+    return {for (var i = 0; i < scenes.length; i++) if (i != only) i: i};
+  }
 
   bool get ready => scenes.isNotEmpty;
   int get totalSeconds => scenes.length * seconds;
 
   factory Draft.fromJson(Map<String, dynamic> j) => Draft(title: _s(j['title']), scenes: [for (final s in j['scenes'] as List? ?? const []) Scene.fromJson((s as Map).cast<String, dynamic>())], style: styleOf(_s(j['style'])).name,
-      shape: Shape.of(_s(j['shape'])), grade: Grade.of(_s(j['grade'])), seconds: (_i(j['seconds']) ?? 5).clamp(2, 5), linked: j['linked'] == true, image: _s(j['image']), music: _s(j['music']), seed: _i(j['seed']), redo: (j['redo'] as Map?)?.cast<String, dynamic>());
+      shape: Shape.of(_s(j['shape'])), grade: Grade.of(_s(j['grade'])), seconds: (_i(j['seconds']) ?? 5).clamp(2, 5), linked: j['linked'] == true, image: _s(j['image']), music: _s(j['music']), seed: _i(j['seed']), redo: (j['redo'] as Map?)?.cast<String, dynamic>(), notes: [for (final n in j['notes'] as List? ?? const []) '$n']);
 
-  Map<String, dynamic> toJson() => {'title': title, 'scenes': [for (final s in scenes) s.toJson()], 'style': style, 'shape': shape.name, 'grade': grade?.name, 'seconds': seconds, 'linked': linked, 'image': image, 'music': music, 'seed': seed, 'redo': redo};
+  Map<String, dynamic> toJson() => {'title': title, 'scenes': [for (final s in scenes) s.toJson()], 'style': style, 'shape': shape.name, 'grade': grade?.name, 'seconds': seconds, 'linked': linked, 'image': image, 'music': music, 'seed': seed, 'redo': redo, 'notes': notes};
   Draft withFields(Map<String, dynamic> changes) => Draft.fromJson({...toJson(), ...changes});
   Draft withScenes(List<Scene> list) => withFields({'scenes': [for (final s in list) s.toJson()]});
 }

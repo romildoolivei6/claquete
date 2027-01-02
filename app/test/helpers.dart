@@ -63,7 +63,7 @@ Future<Film> addVideo(Boot b, {String title = 'Café na chuva', String project =
   final v = Film(id: newId(), title: title, projectId: project, durationMs: 4000, width: w, height: h, model: 'Wan 2.2 Rápido', params: params, size: 3200000, tookS: 260, createdAt: nowMs());
   final d = b.paths.folder(v.id)..createSync(recursive: true);
   for (final n in ['video.mp4', 'cena_01.mp4', 'cena_02.mp4', 'cena_01.jpg', 'cena_02.jpg', 'fim_01.png', 'fim_02.png']) {
-    File('${d.path}/$n').writeAsStringSync('original $n');
+    File('${d.path}/$n').writeAsStringSync('original $n quadros=48 tam=832x480');
   }
   await b.db.insertVideo(v);
   return v;
@@ -81,21 +81,40 @@ Directory fakeEngines({String video = '', String? answer, String gpus = '', Stri
 
   script('video/sd-cli', '''#!/bin/bash
 echo "\$@" >> "${d.path}/pedidos.txt"; cat cena.txt >> "${d.path}/prompts.txt"; echo >> "${d.path}/prompts.txt"; env | grep COOPMAT >> "${d.path}/ambiente.txt"
-while [ \$# -gt 0 ]; do case "\$1" in -o) out="\$2";; --steps) n="\$2";; --video-frames) q="\$2";; --backend) b="\$2";; --preview-path) p="\$2";; esac; shift; done
+while [ \$# -gt 0 ]; do case "\$1" in -o) out="\$2";; --steps) n="\$2";; --video-frames) q="\$2";; --backend) b="\$2";; --preview-path) p="\$2";; -W) w="\$2";; -H) h="\$2";; esac; shift; done
 echo "[INFO ] encode_prompt completed in 2.00 s" >&2
 for i in \$(seq \$n); do printf '\\r  |=====>   | %s/%s - 2.10s/it' \$i \$n; [ -n "\$p" ] && echo "\$i" > "\$p"; sleep 0.02; done; echo
 $video
 echo "[INFO ] sample completed in 6.30 s" >&2
 som=certo; if [[ "\$b" == Vulkan* ]] && $wrong; then som=errado; fi
-mkdir -p "\$(dirname "\$out")"; for i in 0000 0001 0002; do echo "\$som" > "\$(dirname "\$out")/q_\$i.png"; done
+mkdir -p "\$(dirname "\$out")"; for ((i = 0; i < q; i++)); do printf '%s %s tam=%sx%s\\n' "\$som" "\$marca" "\$w" "\$h" > "\$(dirname "\$out")/q_\$(printf %04d \$i).png"; done
 ''');
-  // O FFmpeg de mentira grava o destino, que é o último argumento. Para o teste da placa, devolve um desenho diferente quando a imagem está errada.
-  script('video/ffmpeg', '''#!/bin/bash
-echo "\$@" >> "${d.path}/montagem.txt"; out="\${@: -1}"
-if [[ "\$*" == *rawvideo* ]]; then
-  f=\$(echo "\$*" | sed -E 's/.*-i ([^ ]+) .*/\\1/')
-  if grep -q errado "\$f"; then python3 -c "import sys; sys.stdout.buffer.write(bytes((i * i // 7) % 251 for i in range(4096)))" > "\$out"; else python3 -c "import sys; sys.stdout.buffer.write(bytes(i // 17 for i in range(4096)))" > "\$out"; fi
-else echo "video" > "\$out"; fi
+  // O FFmpeg de mentira grava o destino, que é o último argumento, com os quadros, o tamanho e o som que o vídeo teria.
+  script('video/ffmpeg', '''#!/usr/bin/env python3
+import os, re, sys
+a = sys.argv[1:]; out = a[-1]; todo = " ".join(a)
+open("${d.path}/montagem.txt", "a").write(todo + "\\n")
+def depois(x): return a[a.index(x) + 1]
+def marca(t, k, padrao): m = re.search(k + "=(\\\\S+)", t); return m.group(1) if m else padrao
+entrada = depois("-i"); ler = lambda p: open(p, errors="ignore").read()
+if "print_format=json" in todo:
+    print('{\\n"input_i" : "-20.10",\\n"input_tp" : "-3.20",\\n"input_lra" : "4.00",\\n"input_thresh" : "-30.20",\\n"target_offset" : "0.10"\\n}', file=sys.stderr)
+elif "rawvideo" in a and "scale=64:64" in todo:
+    errado = "errado" in ler(entrada.replace("%04d", "0000"))
+    open(out, "wb").write(bytes((i * i // 7) % 251 if errado else i // 50 for i in range(64 * 64 * 3)) * 9)
+elif "rawvideo" in a:
+    t = ler(entrada); n = int(marca(t, "quadros", "48"))
+    def cor(f): return 200 * (f % 2) if "pisca" in t else 0 if "preto" in t else 90 if "parado" in t else 90 + f % 40
+    open(out, "wb").write(b"".join(bytes([cor(f)]) * 3072 for f in range(n)))
+    print("  Stream #0:0: Video: h264 (High), yuv420p, " + marca(t, "tam", "832x480") + ", 24 fps", file=sys.stderr)
+    if "som=1" in t: print("  Stream #0:1: Audio: aac (LC), 48000 Hz, stereo", file=sys.stderr)
+elif "-start_number" in a:
+    t = ler(entrada.replace("%04d", "%04d" % int(depois("-start_number")))); v = re.search("scale=(\\\\d+):(\\\\d+):flags", todo)
+    open(out, "w").write("quadros=" + depois("-frames:v") + " tam=" + ("x".join(v.groups()) if v else marca(t, "tam", "0x0")) + " " + re.sub("tam=\\\\S+", "", t))
+elif "concat" in a:
+    partes = [ler(l[6:-1]) for l in ler(entrada).split("\\n") if l]
+    open(out, "w").write("quadros=%d tam=%s som=%d" % (sum(int(marca(p, "quadros", "48")) for p in partes), marca(partes[0], "tam", "832x480"), "1:a:0" in a))
+else: open(out, "w").write("imagem")
 ''');
   final text = File('${d.path}/resposta.txt')..writeAsStringSync(answer ?? written);
   script('texto/llama-server', '''#!/usr/bin/env python3

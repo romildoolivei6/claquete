@@ -1,0 +1,20 @@
+name: Claquete leve
+on: { push: { branches: [dev] } }
+permissions: { contents: write }
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter pub get
+      - run: flutter analyze
+        continue-on-error: true
+      - run: flutter test --reporter expanded
+      - if: always()
+        run: |
+          cd build/telas && git init -q -b telas && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm telas
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" telas:dev-telas

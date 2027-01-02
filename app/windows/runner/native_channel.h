@@ -19,6 +19,8 @@ class NativeChannel {
 
   void ClearNotice();
   bool keep_alive() const { return keep_alive_; }
+  // Com trabalho em andamento, pergunta antes de fechar.
+  bool MayClose() const;
   // Esconde a janela e deixa o ícone ao lado do relógio.
   void Hide(bool explain);
   void TrayMessage(UINT event);
@@ -39,6 +41,7 @@ class NativeChannel {
   bool notice_ = false;
   bool hidden_ = false;
   bool keep_alive_ = false;
+  bool working_ = false;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
 };
 
