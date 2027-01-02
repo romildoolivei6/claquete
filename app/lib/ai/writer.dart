@@ -102,12 +102,27 @@ String formatPlan(Draft d) => 'Título: ${d.title}\n${[for (final (i, s) in d.sc
 List<Map<String, String>> ideaMessages(String request, {int? scenes, required String style, Draft? current}) => [
       {'role': 'system', 'content': writerPrompt(scenes ?? current?.scenes.length, style)},
       if (current != null && current.ready) ...[
-        {'role': 'user', 'content': 'Crie o vídeo.'},
+        {'role': 'user', 'content': current.title.isEmpty ? 'Crie o vídeo.' : 'Crie o vídeo "${current.title}".'},
         {'role': 'assistant', 'content': formatPlan(current)},
-        {'role': 'user', 'content': '$request\n\nMude só o que pedi e responda com o roteiro inteiro, no mesmo formato.'},
+        {'role': 'user', 'content': '$request\n\nMude só o que pedi. Mantenha o personagem principal, o assunto e as cenas que não citei. Responda com o roteiro inteiro, no mesmo formato.'},
       ] else
         {'role': 'user', 'content': request},
     ];
+
+/// Cenas citadas pelo número: "troca a cena 2 por uma praia". Vazio se o pedido vale para o roteiro todo.
+Set<int> scenesCited(String request) {
+  final t = ' ${fold(request).replaceAll(RegExp(r'[^a-z0-9 ]+'), ' ').replaceAll(RegExp(r'\s+'), ' ')} ';
+  // "depois da cena 2" e "igual à cena 1" falam de outra cena, e não do que mudar.
+  if (RegExp(r'\b(depois|antes|entre|igual|junta|junte|inverte|inverta|ordem|todas?|resto|outras?|final)\b').hasMatch(t)) return const {};
+  return {for (final m in RegExp(r' cenas? (\d{1,2})(?: e (\d{1,2}))?(?= )').allMatches(t)) for (final g in [m.group(1), m.group(2)]) if (g != null) int.parse(g) - 1};
+}
+
+/// Se a pessoa citou uma cena, as outras ficam como estavam, mesmo que o roteirista tenha mexido nelas.
+Draft keepOthers(Draft old, Draft now, String request) {
+  final cited = scenesCited(request);
+  if (cited.isEmpty || cited.any((i) => i >= old.scenes.length) || old.scenes.length != now.scenes.length) return now;
+  return now.withScenes([for (var i = 0; i < old.scenes.length; i++) cited.contains(i) ? now.scenes[i] : old.scenes[i]]).withFields({'title': old.title});
+}
 
 String _clean(String s) => s.replaceAll(RegExp(r'^[*_#"“\s]+|[*_"”\s]+$'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
 

@@ -52,6 +52,15 @@ void main() {
       expect(mark.existsSync(), isTrue);
       expect((await s.db.messages(c.read(openProjectProvider)!)).where((m) => m.role == 'error'), isEmpty);
     });
+    test('mudar uma cena não mexe nas outras', () async {
+      expect(scenesCited('troca a cena 2 por uma praia'), {1});
+      expect(scenesCited('muda as cenas 1 e 3'), {0, 2});
+      expect(scenesCited('deixa mais engraçado, com 3 cenas'), isEmpty);
+      expect(scenesCited('põe uma cena nova depois da cena 2'), isEmpty);
+      const now = Draft(title: 'Outro', scenes: [Scene('Uma mão na areia', 'x'), Scene('Uma praia', 'A beach')]);
+      final d = keepOthers(plan, now, 'troca a cena 2 por uma praia');
+      expect((d.title, d.scenes[0].text, d.scenes[1].text), ('Café na chuva', 'Um café fumegante', 'Uma praia'));
+    });
     test('pasta de trabalho presa não impede a criação', () async {
       final (_, s) = await start();
       expect(s.paths.fresh('video').path, endsWith('video'));

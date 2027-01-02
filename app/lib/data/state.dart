@@ -491,7 +491,7 @@ class Studio extends Notifier<Work> {
           if (ref.mounted && (t.length - state.partial.length > 12 || t.endsWith('\n'))) state = state.copy(partial: t);
         });
         final d = parsePlan(out, base);
-        if (d != null && !refuses(formatPlan(d))) return d;
+        if (d != null && !refuses(formatPlan(d))) return revise ? keepOthers(base, d, message) : d;
       }
       throw const AiError('O roteiro não saiu direito desta vez. Tente de novo ou conte a ideia com mais detalhes.');
     } finally {

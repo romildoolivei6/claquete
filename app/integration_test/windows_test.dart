@@ -101,11 +101,12 @@ void main() {
     await shot('03-roteiro');
 
     // Mudar o roteiro várias vezes seguidas, com o roteirista aberto: na versão 1.0, o segundo pedido falhava no Windows
-    for (final change in ['deixa a história mais engraçada', 'troca a cena 2 por uma cena na praia, com 2 cenas']) {
+    for (final change in ['deixa a história mais engraçada', 'troca a cena 2 por uma cena na praia']) {
       await send(change);
       await until(() => ref.read(studioProvider).composing == null, 'mudança no roteiro', s: 900);
       final bad = (await studio.db.messages(id)).where((m) => m.role == 'error').map((m) => m.content).toList();
       expect(bad, isEmpty, reason: change);
+      say('"$change": ${(await studio.db.project(id))!.draft.scenes.map((s) => s.text).join(' | ')}');
     }
     plan = (await studio.db.project(id))!.draft;
     say('roteiro mudado: ${plan.scenes.map((s) => s.text).join(' | ')}');
