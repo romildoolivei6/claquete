@@ -172,12 +172,14 @@ enum Grade {
   const Grade(this.label, this._long, this._short, this._square);
   final String label;
   final int _long, _short, _square;
-  (int, int) size(Shape s) => switch (s) { Shape.wide => (_long, _short), Shape.tall => (_short, _long), Shape.square => (_square, _square) };
+  /// Tamanho em que o modelo desenha. O rascunho em pé é maior que o deitado: em 288 x 512, o modelo fez as cores piscarem
+  /// em 2 de cada 9 sementes do mesmo teste; em 384 x 672, em nenhuma.
+  (int, int) size(Shape s) => this == draft && s == Shape.tall ? (384, 672) : switch (s) { Shape.wide => (_long, _short), Shape.tall => (_short, _long), Shape.square => (_square, _square) };
 
   /// Tamanho do arquivo entregue, na proporção exata do formato. Acima do rascunho, a imagem é ampliada.
   (int, int) output(Shape s) {
     final side = switch (this) { Grade.draft => 0, Grade.standard => 720, Grade.high => 1080 };
-    if (side == 0) return size(s);
+    if (side == 0) return s == Shape.tall ? (378, 672) : size(s);
     return switch (s) { Shape.wide => (side * 16 ~/ 9, side), Shape.tall => (side, side * 16 ~/ 9), Shape.square => (side, side) };
   }
 

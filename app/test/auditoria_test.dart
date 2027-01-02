@@ -198,6 +198,7 @@ void main() {
       expect([for (final s in Shape.values) Grade.high.output(s)], unorderedEquals([(1920, 1080), (1080, 1920), (1080, 1080)]));
       for (final s in [Shape.wide, Shape.tall]) {
         final (w, h) = Grade.draft.output(s);
+        expect((w.isEven, h.isEven), (true, true));
         expect(w * 9 == h * 16 || h * 9 == w * 16, isTrue);
       }
     });
