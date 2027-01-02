@@ -54,6 +54,7 @@ Future<void> main() async {
   };
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(['Fontes Barlow e Barlow Condensed'], await rootBundle.loadString('assets/fonts/OFL-Barlow.txt'));
+    yield LicenseEntryWithLineBreaks(['FFmpeg', 'libmpv'], '${await rootBundle.loadString('assets/licencas/LGPL-3.txt')}\n\n${await rootBundle.loadString('assets/licencas/GPL-3.txt')}');
     yield LicenseEntryWithLineBreaks(['stable-diffusion.cpp', 'llama.cpp', 'ggml', 'FFmpeg', 'Wan 2.2', 'FastWan'], await rootBundle.loadString('assets/licencas/motores.txt'));
   });
   // A janela aparece já: se algo impedir a abertura, a pessoa vê o motivo em vez de nada.

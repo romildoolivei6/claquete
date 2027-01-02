@@ -227,7 +227,7 @@ class Montage {
       level = loudnessFilter(out);
     }
     await _ff(d, ['-f', 'concat', '-safe', '0', '-i', list.path, if (music.isNotEmpty) ...['-stream_loop', '-1', '-i', music, '-map', '0:v', '-map', '1:a:0', '-c:a', 'aac', '-b:a', '256k', '-ar', '48000', '-ac', '2', '-af', '${level}afade=t=in:d=0.05,afade=t=out:st=${(seconds - fade).toStringAsFixed(2)}:d=${fade.toStringAsFixed(2)}', '-t', time],
-        '-c:v', 'copy', '-movflags', '+faststart', to.path], work);
+        '-c:v', 'copy', '-metadata', 'comment=Criado com inteligência artificial no Claquete', '-movflags', '+faststart', to.path], work);
   }
 
   static const _norm = 'loudnorm=I=-14:TP=-1.5:LRA=11';

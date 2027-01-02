@@ -45,7 +45,13 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 FFmpeg
-Este aplicativo usa o FFmpeg (https://ffmpeg.org) como programa separado, sob a GNU Lesser General Public License, versão 2.1 ou mais nova. O texto completo da licença está em motores\video\FFmpeg-LICENSE.txt. A compilação usada vem de https://github.com/BtbN/FFmpeg-Builds.
+Este aplicativo usa o FFmpeg (https://ffmpeg.org) como programa separado, sob a GNU Lesser General Public License, versão 3 ou mais nova. O código do FFmpeg é dos autores dele, e não do Claquete. A versão exata, a origem, onde está o código-fonte e as mudanças feitas estão em motores\video\FFmpeg-ORIGEM.txt. Você pode trocar o programa por outra versão compatível. O texto da licença aparece nesta lista.
+
+mpv e libmpv
+O player usa a biblioteca libmpv (https://mpv.io), que traz o FFmpeg, sob a GNU Lesser General Public License, versão 2.1 ou mais nova, com partes sob a versão 3. Ela é o arquivo libmpv-2.dll, ao lado do aplicativo, e pode ser trocada por outra versão compatível. Código-fonte: https://github.com/mpv-player/mpv. Receita da compilação: https://github.com/media-kit/libmpv-win32-video-build.
+
+Partes usadas pelos motores
+nlohmann/json (MIT), cpp-httplib (MIT), Darts-clone (BSD de 2 cláusulas), libwebp e libwebm (BSD de 3 cláusulas, Google), Opus (BSD de 3 cláusulas, Xiph.Org).
 
 Modelos de IA
 Os modelos são baixados do Hugging Face e não fazem parte do instalador.

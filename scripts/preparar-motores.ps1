@@ -18,6 +18,9 @@ if (!(Test-Path "$m\video\ffmpeg.exe")) {
   }
   if ($LASTEXITCODE) { throw 'O FFmpeg não baixou' }; $PSNativeCommandUseErrorActionPreference = $true; "FFmpeg: $f"
   Expand-Archive -Force "$env:TEMP\ff.zip" "$env:TEMP\ff"; Copy-Item "$env:TEMP\ff\$f\bin\ffmpeg.exe" "$m\video"; Copy-Item "$env:TEMP\ff\$f\LICENSE.txt" "$m\video\FFmpeg-LICENSE.txt"
+  # A LGPL pede que a origem exata e as mudanças fiquem registradas ao lado do programa.
+  @("FFmpeg usado pelo Claquete", "", (& "$m\video\ffmpeg.exe" -hide_banner -version | Select-Object -First 3), "", "Arquivo: https://github.com/BtbN/FFmpeg-Builds, $f.zip", "SHA-256 do arquivo: $((Get-FileHash "$env:TEMP\ff.zip").Hash.ToLower())", "Fonte: https://github.com/FFmpeg/FFmpeg, na versão indicada acima. Receita da compilação: https://github.com/BtbN/FFmpeg-Builds",
+    "Mudanças feitas aqui: só o manifesto (caminhos em UTF-8) e o tipo de janela do executável. O código não foi alterado.", "Você pode trocar este ffmpeg.exe por outra versão compatível.") | Set-Content -Encoding utf8BOM "$m\video\FFmpeg-ORIGEM.txt"
 }
 foreach ($e in Get-ChildItem $m -Recurse -Filter *.exe) {
   mt.exe -nologo -manifest "$env:TEMP\utf8.manifest" "-outputresource:$($e.FullName);1"
