@@ -52,7 +52,7 @@ void main() {
   Future<void> shot(WidgetTester t, String name) async {
     await settle(t, 24);
     await t.runAsync(() async {
-      final image = await t.renderObject<RenderRepaintBoundary>(find.byKey(const Key('foto'))).toImage(pixelRatio: t.view.devicePixelRatio);
+      final image = await t.renderObject<RenderRepaintBoundary>(find.byKey(const Key('tela_toda'))).toImage(pixelRatio: t.view.devicePixelRatio);
       File('build/vitrine/$name.png')
         ..createSync(recursive: true)
         ..writeAsBytesSync((await image.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List());
@@ -127,7 +127,7 @@ void main() {
     t.view.devicePixelRatio = 3;
     addTearDown(t.view.reset);
     debugDisableShadows = false;
-    await t.pumpWidget(RepaintBoundary(key: const Key('foto'), child: claquete(b)));
+    await t.pumpWidget(RepaintBoundary(key: const Key('tela_toda'), child: claquete(b)));
     await settle(t);
     final c = ProviderScope.containerOf(t.element(find.byType(MaterialApp)));
     if (draftOn || done || task || tall) {
@@ -202,7 +202,7 @@ void main() {
       t.view
         ..physicalSize = const Size(2048, 2048)
         ..devicePixelRatio = 1;
-      await t.pumpWidget(RepaintBoundary(key: const Key('foto'), child: Theme(data: ThemeData(brightness: theme), child: Directionality(textDirection: TextDirection.ltr, child: ColoredBox(color: theme == Brightness.dark ? const Color(0xFF0E1114) : Colors.transparent, child: const Center(child: Logo(size: 1600)))))));
+      await t.pumpWidget(RepaintBoundary(key: const Key('tela_toda'), child: Theme(data: ThemeData(brightness: theme), child: Directionality(textDirection: TextDirection.ltr, child: ColoredBox(color: theme == Brightness.dark ? const Color(0xFF0E1114) : Colors.transparent, child: const Center(child: Logo(size: 1600)))))));
       await shot(t, name);
     }
     t.view.reset();
