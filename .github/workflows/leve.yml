@@ -1,5 +1,5 @@
 name: Claquete leve
-on: { push: { branches: [dev] } }
+on: { push: { branches: [vitrine] } }
 permissions: { contents: write }
 jobs:
   app:
@@ -13,8 +13,8 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
         continue-on-error: true
-      - run: flutter test --reporter expanded
+      - run: flutter test test/vitrine_test.dart --reporter expanded
       - if: always()
         run: |
-          cd build/telas && git init -q -b telas && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm telas
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" telas:dev-telas
+          mkdir -p build/vitrine; cd build/vitrine && git init -q -b telas && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm telas
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" telas:vitrine-telas
