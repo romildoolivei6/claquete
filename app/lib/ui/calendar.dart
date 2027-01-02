@@ -327,9 +327,9 @@ class _PlanFormState extends ConsumerState<PlanForm> {
           Choice<Repeat>(key: const Key('repetir'), label: 'Repetir', value: _repeat, options: {for (final r in Repeat.values) r: r.label}, onChanged: (v) => setState(() => _repeat = v)),
         ]),
         const SizedBox(height: 18), const Text('O vídeo', style: TextStyle(fontWeight: FontWeight.w600)), const SizedBox(height: 8),
-        if (!_ready) Padding(padding: const EdgeInsets.only(bottom: 8), child: Align(alignment: Alignment.centerLeft, child: Choice<int>(key: const Key('cenas'), label: 'Cenas', value: _scenes, options: {for (var i = 1; i <= 12; i++) i: '$i'}, onChanged: (v) => setState(() => _scenes = v)))),
+        if (!_ready) Padding(padding: const EdgeInsets.only(bottom: 8), child: Align(alignment: Alignment.centerLeft, child: Choice<int>(key: const Key('cenas'), label: 'Cenas', value: _scenes, options: {for (final i in {for (var k = 1; k <= 12; k++) k, 15, 20, 25, 30, 40, 50, 60, 90, 120, _scenes}.toList()..sort()) i: '$i'}, onChanged: (v) => setState(() => _scenes = v)))),
         Options(_options, photo: false, onChanged: (v) => setState(() => _options = _options.withFields(v))), const SizedBox(height: 14),
-        Text('${_ready ? 'Cada cena tem' : 'O vídeo terá'} ${formatDuration((_ready ? 1 : _scenes) * _options.seconds * 1000)} e deve levar cerca de ${about(estimate)} para ficar pronto.', style: muted),
+        Text('${_ready ? 'Cada cena tem' : 'O vídeo terá'} ${formatDuration((_ready ? 1 : _scenes) * _options.seconds * 1000)} e deve levar cerca de ${longTime(estimate)} para ficar pronto. Com falas, cada cena dura o tempo da conversa.', style: muted),
       ])),
       Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 18), child: FilledButton(key: const Key('salvar_tema'), onPressed: _complete ? _save : null, child: Text(widget.plan != null ? 'Salvar' : many ? 'Agendar ${widget.days.length} vídeos' : 'Agendar'))),
     ]);

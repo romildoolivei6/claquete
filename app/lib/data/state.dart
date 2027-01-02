@@ -862,7 +862,8 @@ class Studio extends Notifier<Work> {
 
   /// O primeiro quadro de um plano. As referências são o elenco que aparece e, a partir do segundo plano, a imagem do lugar.
   Future<File> _stillOf(Draft d, int i, int k, Shot shot, AiModel m, {File? place, required void Function(Progress) onProgress}) async {
-    final (w, h) = d.shape.still, all = [for (final c in d.visible(i)) if (File(paths.portrait(c.id)).existsSync()) c];
+    final (w, h) = d.shape.still;
+    final all = [for (final c in d.visible(i)) if (File(paths.portrait(c.id)).existsSync()) c];
     // Em um plano de perto, só entra quem está nele: assim o modelo não mistura os rostos.
     final cast = (shot.close.isEmpty ? all : all.where((c) => c.key == shot.close).toList()).take(3).toList(), s = d.scenes[i], prompt = stillPrompt(s, shot, d.style, cast: cast, place: place != null);
     final file = File(paths.prepared('quadro_${_stamp([prompt, w, h, d.seed, s.take, i, k, m.id, for (final c in cast) _edited(paths.portrait(c.id)), if (place != null) _edited(place.path)])}', 'png'));
@@ -973,7 +974,8 @@ class Studio extends Notifier<Work> {
   File? rehearsed(Draft d, int i) {
     final image = active(ModelKind.image);
     if (image == null || d.seed == null || i >= d.scenes.length) return null;
-    final (w, h) = d.shape.still, shot = _opening(d, i, filmModel(d)), all = [for (final c in d.visible(i)) if (File(paths.portrait(c.id)).existsSync()) c], cast = (shot.close.isEmpty ? all : all.where((c) => c.key == shot.close).toList()).take(3).toList();
+    final (w, h) = d.shape.still;
+    final shot = _opening(d, i, filmModel(d)), all = [for (final c in d.visible(i)) if (File(paths.portrait(c.id)).existsSync()) c], cast = (shot.close.isEmpty ? all : all.where((c) => c.key == shot.close).toList()).take(3).toList();
     final f = File(paths.prepared('quadro_${_stamp([stillPrompt(d.scenes[i], shot, d.style, cast: cast), w, h, d.seed, d.scenes[i].take, i, 0, image.id, for (final c in cast) _edited(paths.portrait(c.id))])}', 'png'));
     return f.existsSync() ? f : null;
   }

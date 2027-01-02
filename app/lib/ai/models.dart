@@ -246,7 +246,8 @@ double referenceStep(AiModel m, int w, int h, int frames) {
 /// Segundos de um plano de [frames] quadros no computador de referência: texto, etapas e montagem dos quadros.
 double referenceSeconds(AiModel m, Grade g, Shape s, int frames, {bool quick = true}) {
   if (m.joint) {
-    final (w, h) = g.jointSize(s), n = frames < 124 ? 124 : frames, tokens = (w ~/ 32) * (h ~/ 32) * (n / 24 * 6);
+    final (w, h) = g.jointSize(s);
+    final n = frames < 124 ? 124 : frames, tokens = (w ~/ 32) * (h ~/ 32) * (n / 24 * 6);
     return 120 + m.steps * tokens * jointStep + w * h * n / 1e6 * jointDecode;
   }
   final (w, h) = g.size(s);
